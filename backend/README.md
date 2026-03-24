@@ -44,3 +44,77 @@ backend/
 │  ├─ application.yml
 │  └─ schema.sql
 └─ pom.xml
+```
+
+## 5. 本地启动
+
+**前置条件**
+
+1. JDK 17+
+2. Maven 3.6.3+（本工程未包含 `mvnw`，需本地安装）
+3. MySQL 8，创建数据库：
+   ```sql
+   CREATE DATABASE lab1 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
+4. 修改 `src/main/resources/application.yml` 中的数据库密码：
+   ```yaml
+   spring:
+     datasource:
+       password: your_password   # 改为本机 MySQL 密码
+   ```
+
+**启动命令**
+
+```bash
+# 进入后端目录
+cd backend
+
+# 首次运行会下载依赖，需要保持网络畅通，耐心等待
+mvn spring-boot:run
+```
+
+服务启动后监听 `http://localhost:8080`。
+
+> **注意：** 当前 `SecurityConfig` 尚未实现，Spring Boot 会自动启用 HTTP Basic 认证，并在启动日志中打印一个随机密码（`Using generated security password: ...`）。这是正常现象，待 Member A 完成 `feature/backend-auth` 后会替换为 JWT 鉴权。
+
+> `spring.jpa.hibernate.ddl-auto=update` 会在启动时自动同步表结构，开发阶段无需手动执行 SQL。
+
+---
+
+## 6. 分工说明
+
+### Member A — `feature/backend-auth`
+
+负责认证模块，需填充以下文件：
+
+| 文件 | 需完成的内容 |
+|------|-------------|
+| `security/JwtUtil.java` | JWT 生成、解析、校验工具类；读取 `app.jwt.secret` 和 `app.jwt.expiration` |
+| `security/JwtFilter.java` | `OncePerRequestFilter`，从请求头提取 token，校验后写入 `SecurityContext` |
+| `security/UserDetailsServiceImpl.java` | 实现 `UserDetailsService`，根据 username 从数据库加载用户 |
+| `config/SecurityConfig.java` | 配置放行路径（`/api/auth/**`）、注册 `JwtFilter`、声明 `BCryptPasswordEncoder` Bean |
+| `repository/UserRepository.java` | 继承 `JpaRepository<User, Long>`，提供 `findByUsername` |
+| `service/AuthService.java` | 定义 `register` / `login` 接口 |
+| `service/impl/AuthServiceImpl.java` | 实现注册（BCrypt 加密）、登录（校验密码、签发 JWT）、`/me` 逻辑 |
+| `controller/AuthController.java` | `POST /api/auth/register`、`POST /api/auth/login`、`GET /api/auth/me` |
+| `dto/RegisterRequest.java` | 注册请求体，含字段校验注解 |
+| `dto/LoginRequest.java` | 登录请求体 |
+| `dto/LoginResponse.java` | 登录响应，含 token、tokenType、user |
+| `dto/UserVO.java` | 用户视图对象，只暴露 id 和 username |
+| `exception/GlobalExceptionHandler.java` | `@RestControllerAdvice`，统一处理参数校验异常、业务异常，返回 `Result` |
+
+---
+
+### Member B — `feature/backend-task`
+
+负责任务模块，需填充以下文件：
+
+| 文件 | 需完成的内容 |
+|------|-------------|
+| `repository/TaskRepository.java` | 继承 `JpaRepository<Task, Long>`，提供按 `userId` 分页/筛选查询方法 |
+| `service/TaskService.java` | 定义任务 CRUD 接口 |
+| `service/impl/TaskServiceImpl.java` | 实现列表（分页+筛选）、详情（校验归属）、创建、更新、删除逻辑 |
+| `controller/TaskController.java` | `GET/POST /api/tasks`、`GET/PUT/DELETE /api/tasks/{id}` |
+| `dto/TaskRequest.java` | 创建/更新任务请求体，含字段校验注解 |
+| `dto/TaskVO.java` | 任务视图对象，字段格式与 api.md 4.2 节一致 |
+| `dto/PageResult.java` | 分页响应包装，含 list、total、page、pageSize |
