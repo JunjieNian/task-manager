@@ -49,3 +49,46 @@ frontend/
 │  └─ main.js
 ├─ package.json
 └─ vite.config.js
+```
+
+## 5. 本地启动
+
+```bash
+# 进入前端目录
+cd frontend
+
+# 安装依赖
+npm install
+
+# 启动开发服务器（默认 http://localhost:5173）
+npm run dev
+```
+
+> 开发服务器已配置 `/api` 反向代理，会自动将接口请求转发到后端 `http://localhost:8080`，联调时无需修改任何配置。
+
+## 6. 分工说明
+
+### Member C — `feature/frontend-auth`
+
+负责认证模块，需填充以下文件：
+
+| 文件 | 需完成的内容 |
+|------|-------------|
+| `src/views/LoginView.vue` | 登录表单、调用 `authApi.login`、成功后跳转 `/tasks` |
+| `src/views/RegisterView.vue` | 注册表单、调用 `authApi.register`、成功后跳转 `/login` |
+| `src/stores/auth.js` | `login` / `register` / `logout` / `fetchMe` actions，token 持久化到 `localStorage` |
+| `src/api/request.js` | 请求拦截器（注入 `Authorization: Bearer <token>`）、响应拦截器（统一处理 `code !== 0` 错误、401 时跳转登录页） |
+| `src/router/index.js` | 添加导航守卫：未登录访问 `/tasks` 重定向到 `/login`，已登录访问 `/login|/register` 重定向到 `/tasks` |
+
+---
+
+### Member D — `feature/frontend-task`
+
+负责任务模块，需填充以下文件：
+
+| 文件 | 需完成的内容 |
+|------|-------------|
+| `src/views/TaskListView.vue` | 任务列表展示、按状态/优先级筛选、新建/编辑/删除操作 |
+| `src/stores/task.js` | `fetchTasks` / `createTask` / `updateTask` / `deleteTask` actions |
+| `src/views/TaskDetailView.vue` | （新建）任务详情页，展示完整字段 |
+| `src/views/TaskEditView.vue` | （新建）任务创建/编辑表单页 |
