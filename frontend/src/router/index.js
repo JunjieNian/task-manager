@@ -20,6 +20,21 @@ const routes = [
     path: '/tasks',
     name: 'TaskList',
     component: () => import('@/views/TaskListView.vue')
+  },
+  {
+    path: '/tasks/create',
+    name: 'TaskCreate',
+    component: () => import('@/views/TaskEditView.vue')
+  },
+  {
+    path: '/tasks/:id',
+    name: 'TaskDetail',
+    component: () => import('@/views/TaskDetailView.vue')
+  },
+  {
+    path: '/tasks/:id/edit',
+    name: 'TaskEdit',
+    component: () => import('@/views/TaskEditView.vue')
   }
 ]
 
