@@ -9,7 +9,10 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 /**
- * 任务实体，对应 database.md 第 4 节 tasks 表
+ * 任务实体，对应 {@code tasks} 表（见 {@code docs/database.md} 第 4 节）。
+ * <p>
+ * {@code user_id} 用于与 {@code users} 关联，是实现多租户任务隔离的外键；
+ * 状态与优先级以字符串形式落库，与文档中的 {@code ENUM} 定义一致。
  */
 @Getter
 @Setter
@@ -55,11 +58,27 @@ public class Task {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    /**
+     * 任务状态，取值须与数据库 {@code status} 列一致。
+     */
     public enum Status {
-        TODO, IN_PROGRESS, DONE
+        /** 待处理 */
+        TODO,
+        /** 进行中 */
+        IN_PROGRESS,
+        /** 已完成 */
+        DONE
     }
 
+    /**
+     * 任务优先级，取值须与数据库 {@code priority} 列一致。
+     */
     public enum Priority {
-        LOW, MEDIUM, HIGH
+        /** 低 */
+        LOW,
+        /** 中 */
+        MEDIUM,
+        /** 高 */
+        HIGH
     }
 }
