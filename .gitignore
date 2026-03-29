@@ -4,6 +4,11 @@
 .DS_Store
 Thumbs.db
 
+# 本机数据库密码等敏感配置（从 application-local.yml.example 复制后填写）
+backend/src/main/resources/application-local.yml
+
 backend/target/
 frontend/node_modules/
 frontend/dist/
+
+AGENTS.md

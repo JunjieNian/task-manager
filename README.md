@@ -30,7 +30,7 @@ Lab1 阶段主要完成以下功能：
 - Spring Data JPA
 
 ### 数据库
-- MySQL 8
+- MySQL 8（本机连接与 `application-local.yml` 配置步骤见 `backend/README.md`）
 
 ### 认证与安全
 - JWT
