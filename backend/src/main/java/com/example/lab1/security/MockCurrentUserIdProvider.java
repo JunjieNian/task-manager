@@ -1,13 +1,11 @@
 package com.example.lab1.security;
 
-import org.springframework.context.annotation.Primary;
-import org.springframework.stereotype.Component;
-
 /**
- * 开发用固定用户 ID，待认证模块完成后由基于 JWT 的实现替换（仍实现 {@link CurrentUserIdProvider}）。
+ * 开发阶段使用的固定用户 ID 实现类（由 {@link MockCurrentUserIdProviderConfiguration} 注册为 Bean）。
+ * <p>
+ * 勿在此类上使用 {@code @Component} 与 {@code @ConditionalOnMissingBean} 组合：Spring 对「自身为实现类型」的
+ * 组件做 MissingBean 判断时可能误判，导致 Bean 未注册。应通过配置类的 {@code @Bean} 方法注册。
  */
-@Component
-@Primary
 public class MockCurrentUserIdProvider implements CurrentUserIdProvider {
 
     private static final long MOCK_USER_ID = 1L;
