@@ -68,11 +68,11 @@ const handleRegister = async () => {
 .top-bar {
   width: 100%;
   height: 50px;
-  background-color: #659ff0;
+  background-color: #3283f5;
   color: white;
   text-align: center;
   line-height: 50px;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 500;
   position: fixed;
   top: 0;
