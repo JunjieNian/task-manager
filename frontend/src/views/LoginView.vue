@@ -1,4 +1,5 @@
 <template>
+  <div class="top-bar">协作式任务管理系统</div>
   <div class="login-container">
     <div class="login-card">
       <h2>用户登录</h2>
@@ -51,6 +52,21 @@ const handleLogin = async () => {
 </script>
 
 <style scoped>
+.top-bar {
+  width: 100%;
+  height: 50px;
+  background-color: #659ff0;
+  color: white;
+  text-align: center;
+  line-height: 50px;
+  font-size: 20px;
+  font-weight: 500;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 999;
+}
+
 .login-container {
   min-height: 100vh;
   display: flex;
