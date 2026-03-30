@@ -93,6 +93,7 @@ const handleRegister = async () => {
   background: white;
   border-radius: 12px;
   box-shadow: 0 0 20px rgba(0, 0, 0, 0.08);
+  animation: scale-in 0.5s ease-out;
 }
 .register-form {
   margin-top: 20px;
@@ -101,9 +102,21 @@ const handleRegister = async () => {
   width: 100%;
   height: 44px;
 }
+
 .link {
   text-align: center;
   margin-top: 10px;
   color: #666;
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 </style>
