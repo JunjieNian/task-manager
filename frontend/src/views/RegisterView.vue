@@ -49,6 +49,16 @@ const form = ref({
 })
 
 const handleRegister = async () => {
+  if (!form.value.username || form.value.username.length < 6) {
+    ElMessage.warning('用户名长度不能小于 6 位')
+    return
+  }
+
+  if (!form.value.password || form.value.password.length < 6) {
+    ElMessage.warning('密码长度不能小于 6 位')
+    return
+  }
+
   if (form.value.password !== form.value.confirmPwd) {
     ElMessage.error('两次密码不一致')
     return
