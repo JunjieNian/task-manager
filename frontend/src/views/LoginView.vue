@@ -1,8 +1,80 @@
 <template>
-  <!-- TODO: 由 Member C (feature/frontend-auth) 实现登录表单 -->
-  <div>
-    <h2>登录</h2>
-    <p>此页面由 Member C 在 feature/frontend-auth 分支实现</p>
-    <router-link to="/register">去注册</router-link>
+  <div class="login-container">
+    <div class="login-card">
+      <h2>用户登录</h2>
+
+      <el-form v-model="form" class="login-form">
+        <el-form-item label="用户名">
+          <el-input v-model="form.username" placeholder="请输入用户名" />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input v-model="form.password" type="password" placeholder="请输入密码" />
+        </el-form-item>
+
+        <el-form-item>
+          <el-button type="primary" @click="handleLogin" class="login-btn">
+            登录
+          </el-button>
+        </el-form-item>
+      </el-form>
+
+      <div class="link">
+        没有账号？<router-link to="/register">立即注册</router-link>
+      </div>
+    </div>
   </div>
 </template>
+
+<script setup>
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { ElMessage } from 'element-plus'
+
+const router = useRouter()
+const authStore = useAuthStore()
+
+const form = ref({
+  username: '',
+  password: ''
+})
+
+const handleLogin = async () => {
+  try {
+    await authStore.login(form.value)
+    ElMessage.success('登录成功')
+    router.push('/tasks')
+  } catch (err) {
+    ElMessage.error(err.message || '登录失败')
+  }
+}
+</script>
+
+<style scoped>
+.login-container {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f7fa;
+}
+.login-card {
+  width: 420px;
+  padding: 40px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 0 20px rgba(0, 0, 0, 0.08);
+}
+.login-form {
+  margin-top: 20px;
+}
+.login-btn {
+  width: 100%;
+  height: 44px;
+}
+.link {
+  text-align: center;
+  margin-top: 10px;
+  color: #666;
+}
+</style>
