@@ -1,7 +1,248 @@
 <template>
-  <!-- TODO: 由 Member D (feature/frontend-task) 实现任务列表页 -->
-  <div>
-    <h2>任务列表</h2>
-    <p>此页面由 Member D 在 feature/frontend-task 分支实现</p>
+  <div class="task-list-container">
+    <div class="page-header">
+      <h2>我的任务</h2>
+      <el-button type="primary" @click="handleCreate">新建任务</el-button>
+    </div>
+
+    <!-- 筛选栏 -->
+    <div class="filter-bar">
+      <el-input
+        v-model="filters.keyword"
+        placeholder="搜索任务标题"
+        clearable
+        class="filter-keyword"
+        @clear="handleFilterChange"
+        @keyup.enter="handleFilterChange"
+      />
+      <el-select
+        v-model="filters.status"
+        placeholder="状态筛选"
+        clearable
+        @change="handleFilterChange"
+      >
+        <el-option
+          v-for="item in STATUS_OPTIONS"
+          :key="item.value"
+          :label="item.label"
+          :value="item.value"
+        />
+      </el-select>
+      <el-select
+        v-model="filters.priority"
+        placeholder="优先级筛选"
+        clearable
+        @change="handleFilterChange"
+      >
+        <el-option
+          v-for="item in PRIORITY_OPTIONS"
+          :key="item.value"
+          :label="item.label"
+          :value="item.value"
+        />
+      </el-select>
+      <el-button @click="handleFilterChange">搜索</el-button>
+    </div>
+
+    <!-- 任务表格 -->
+    <el-table
+      v-loading="taskStore.loading"
+      :data="taskStore.tasks"
+      stripe
+      style="width: 100%"
+    >
+      <el-table-column prop="title" label="标题" min-width="180">
+        <template #default="{ row }">
+          <router-link :to="`/tasks/${row.id}`" class="task-title-link">
+            {{ row.title }}
+          </router-link>
+        </template>
+      </el-table-column>
+
+      <el-table-column prop="status" label="状态" width="120" align="center">
+        <template #default="{ row }">
+          <el-tag :type="statusTagType(row.status)" size="small">
+            {{ statusLabel(row.status) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+
+      <el-table-column prop="priority" label="优先级" width="100" align="center">
+        <template #default="{ row }">
+          <el-tag :type="priorityTagType(row.priority)" size="small" effect="plain">
+            {{ priorityLabel(row.priority) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+
+      <el-table-column prop="dueAt" label="截止时间" width="170" align="center">
+        <template #default="{ row }">
+          {{ formatDateTime(row.dueAt) }}
+        </template>
+      </el-table-column>
+
+      <el-table-column prop="updatedAt" label="更新时间" width="170" align="center">
+        <template #default="{ row }">
+          {{ formatDateTime(row.updatedAt) }}
+        </template>
+      </el-table-column>
+
+      <el-table-column label="操作" width="180" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button size="small" @click="handleEdit(row)">编辑</el-button>
+          <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <!-- 分页 -->
+    <div class="pagination-wrapper">
+      <el-pagination
+        v-model:current-page="pagination.page"
+        v-model:page-size="pagination.pageSize"
+        :total="taskStore.total"
+        :page-sizes="PAGE_SIZE_OPTIONS"
+        layout="total, sizes, prev, pager, next"
+        @size-change="loadTasks"
+        @current-change="loadTasks"
+      />
+    </div>
   </div>
 </template>
+
+<script setup>
+import { reactive, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessageBox, ElMessage } from 'element-plus'
+import { useTaskStore } from '@/stores/task'
+import { formatDateTime } from '@/utils/date'
+import {
+  STATUS_OPTIONS,
+  PRIORITY_OPTIONS,
+  DEFAULT_PAGE_SIZE,
+  PAGE_SIZE_OPTIONS,
+  statusLabel,
+  statusTagType,
+  priorityLabel,
+  priorityTagType
+} from '@/constants/task'
+
+const router = useRouter()
+const taskStore = useTaskStore()
+
+const filters = reactive({
+  keyword: '',
+  status: '',
+  priority: ''
+})
+
+const pagination = reactive({
+  page: 1,
+  pageSize: DEFAULT_PAGE_SIZE
+})
+
+/** 加载任务列表，合并筛选条件和分页参数 */
+async function loadTasks() {
+  const params = {
+    page: pagination.page,
+    pageSize: pagination.pageSize
+  }
+  if (filters.keyword) params.keyword = filters.keyword
+  if (filters.status) params.status = filters.status
+  if (filters.priority) params.priority = filters.priority
+
+  const res = await taskStore.fetchTasks(params)
+  if (res.code !== 0) {
+    ElMessage.error(res.message || '获取任务列表失败')
+  }
+}
+
+/** 筛选条件变更时重置到第一页再加载 */
+function handleFilterChange() {
+  pagination.page = 1
+  loadTasks()
+}
+
+function handleCreate() {
+  router.push('/tasks/create')
+}
+
+function handleEdit(row) {
+  router.push(`/tasks/${row.id}/edit`)
+}
+
+/** 删除任务，弹窗确认后调用接口 */
+async function handleDelete(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除任务「${row.title}」吗？`,
+      '确认删除',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+
+  try {
+    const res = await taskStore.deleteTask(row.id)
+    if (res.code === 0) {
+      ElMessage.success('删除成功')
+      loadTasks()
+    } else {
+      ElMessage.error(res.message || '删除失败')
+    }
+  } catch {
+    ElMessage.error('网络异常，请稍后重试')
+  }
+}
+
+onMounted(() => {
+  loadTasks()
+})
+</script>
+
+<style scoped>
+.task-list-container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.page-header h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.filter-bar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.filter-keyword {
+  width: 240px;
+}
+
+.pagination-wrapper {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.task-title-link {
+  color: var(--el-color-primary);
+  text-decoration: none;
+}
+
+.task-title-link:hover {
+  text-decoration: underline;
+}
+</style>

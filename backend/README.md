@@ -42,6 +42,7 @@ backend/
 │  └─ Lab1Application.java
 ├─ src/main/resources/
 │  ├─ application.yml
+│  ├─ application-local.yml.example  # 复制为 application-local.yml 填写本机密码（后者不入库）
 │  └─ schema.sql
 └─ pom.xml
 ```
@@ -56,12 +57,12 @@ backend/
    ```sql
    CREATE DATABASE lab1 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    ```
-4. 修改 `src/main/resources/application.yml` 中的数据库密码：
-   ```yaml
-   spring:
-     datasource:
-       password: your_password   # 改为本机 MySQL 密码
-   ```
+4. **配置本机数据库密码（推荐，避免把密码提交到远程仓库）**
+   - 进入目录 `backend/src/main/resources/`
+   - 将 `application-local.yml.example` **复制一份**，改名为 **`application-local.yml`**
+   - 编辑 `application-local.yml`，把其中的 `REPLACE_WITH_YOUR_MYSQL_ROOT_PASSWORD` 换成你本机的 MySQL `root` 密码（若密码含特殊字符，请用英文双引号包住整段密码）
+   - `application-local.yml` 已写入仓库根目录的 `.gitignore`，**请勿**将其 `git add` 进远程仓库
+   - 若本地 `root` **未设置密码**，可跳过本步：`application.yml` 中默认 `password: ""` 即可连接
 
 **启动命令**
 
@@ -73,9 +74,9 @@ cd backend
 mvn spring-boot:run
 ```
 
-服务启动后监听 `http://localhost:8080`。
+服务启动后默认监听 `http://localhost:8081`（`application.yml` 中 `server.port`，避免与本机 Apache 等占用 8080 冲突；仍冲突时可改为 8082 或在 `application-local.yml` 中覆盖 `server.port`）。
 
-> **注意：** 当前 `SecurityConfig` 尚未实现，Spring Boot 会自动启用 HTTP Basic 认证，并在启动日志中打印一个随机密码（`Using generated security password: ...`）。这是正常现象，待 Member A 完成 `feature/backend-auth` 后会替换为 JWT 鉴权。
+> **注意：** 当前 `SecurityConfig` 为便于联调对请求放行；待 Member A 完成 `feature/backend-auth` 并接入 JWT 后，应收紧 `/api/tasks/**` 等路径的鉴权策略。
 
 > `spring.jpa.hibernate.ddl-auto=update` 会在启动时自动同步表结构，开发阶段无需手动执行 SQL。
 

@@ -1,0 +1,18 @@
+# =============================================================================
+# 本地敏感配置模板（随仓库提交，供复制使用）
+# =============================================================================
+# 操作步骤：
+# 1. 在本目录（与 application.yml 同级）将本文件「复制一份」
+# 2. 将复制后的文件改名为 application-local.yml（注意：无 .example 后缀）
+# 3. 把下面 spring.datasource.password 的值改为你本机 MySQL 的 root 密码
+# 4. 不要执行 git add application-local.yml：该文件已在仓库根目录 .gitignore 中忽略
+#
+# 说明：application.yml 会通过 spring.config.import 自动合并本文件中的配置；
+#       此处定义的项会覆盖 application.yml 中的同名项。
+# 若 8081 仍被占用，可取消下面注释并改成空闲端口（如 8082）
+# server:
+#   port: 8082
+
+spring:
+  datasource:
+    password: "REPLACE_WITH_YOUR_MYSQL_ROOT_PASSWORD"
