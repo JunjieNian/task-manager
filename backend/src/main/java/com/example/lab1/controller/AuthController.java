@@ -31,9 +31,13 @@ public class AuthController {
      * POST /api/auth/register
      */
     @PostMapping("/register")
-    public Result<UserVO> register(@Valid @RequestBody RegisterRequest request) {
+    public Result<Map<String, Object>> register(@Valid @RequestBody RegisterRequest request) {
         UserVO user = authService.register(request);
-        return Result.success("注册成功", user);
+        Map<String, Object> data = Map.of(
+            "userId", user.getId(),
+            "username", user.getUsername()
+        );
+        return Result.success("注册成功", data);
     }
 
     /**
