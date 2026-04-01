@@ -114,11 +114,12 @@ async function handleLogout() {
 .top-bar__user {
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-muted);
+  color: rgba(255, 255, 255, 0.9);
   padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(72, 166, 255, 0.35);
+  background: rgba(72, 166, 255, 0.10);
+  box-shadow: 0 0 0 3px rgba(72, 166, 255, 0.08);
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;

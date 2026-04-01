@@ -88,6 +88,28 @@ body {
   box-shadow: 0 12px 28px rgba(72, 166, 255, 0.35);
 }
 
+/* 默认按钮：从“灰”升级为科技感次级按钮（不改功能，仅视觉） */
+.el-button:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger) {
+  border: 1px solid rgba(72, 166, 255, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.el-button:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):hover {
+  transform: translateY(-1px);
+  border-color: rgba(72, 166, 255, 0.5);
+  background: rgba(72, 166, 255, 0.12);
+  color: #fff;
+  box-shadow: 0 12px 28px rgba(72, 166, 255, 0.18);
+}
+
+.el-button.is-disabled,
+.el-button.is-disabled:hover {
+  transform: none;
+  box-shadow: none;
+  opacity: 0.65;
+}
+
 .el-input__wrapper,
 .el-textarea__wrapper,
 .el-select__wrapper {
@@ -141,6 +163,40 @@ body {
 /* 描述列表 */
 .el-descriptions {
   --el-descriptions-item-bordered-label-background: rgba(255, 255, 255, 0.06);
+}
+
+.el-descriptions.is-bordered {
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.el-descriptions.is-bordered :deep(.el-descriptions__body) {
+  background: transparent;
+}
+
+.el-descriptions.is-bordered :deep(.el-descriptions__cell) {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  padding: 12px 14px !important;
+}
+
+.el-descriptions.is-bordered :deep(.el-descriptions__label) {
+  width: 92px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+
+.el-descriptions.is-bordered :deep(.el-descriptions__content) {
+  color: rgba(255, 255, 255, 0.9) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.el-descriptions.is-bordered :deep(.el-descriptions__row):hover .el-descriptions__cell {
+  background: rgba(72, 166, 255, 0.06);
 }
 
 .el-descriptions__label {
