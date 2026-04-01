@@ -81,7 +81,11 @@ public class AuthController {
         }
 
         Object userIdObj = map.get("userId");
-        if (!(userIdObj instanceof Long userId)) {
+        if (!(userIdObj instanceof Number userIdNumber)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户信息无效");
+        }
+        long userId = userIdNumber.longValue();
+        if (userId <= 0) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户信息无效");
         }
         return userId;
