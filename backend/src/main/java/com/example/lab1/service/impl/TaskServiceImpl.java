@@ -1,0 +1,108 @@
+package com.example.lab1.service.impl;
+
+import com.example.lab1.dto.PageResult;
+import com.example.lab1.dto.TaskRequest;
+import com.example.lab1.dto.TaskVO;
+import com.example.lab1.entity.Task;
+import com.example.lab1.common.ErrorCode;
+import com.example.lab1.exception.BusinessException;
+import com.example.lab1.repository.TaskRepository;
+import com.example.lab1.repository.TaskSpecifications;
+import com.example.lab1.service.TaskService;
+import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 任务业务实现：分页索引从 0（Spring Data）与 api 从 1 的换算在此完成。
+ */
+@Service
+public class TaskServiceImpl implements TaskService {
+
+    private static final int MIN_PAGE = 1;
+    private static final int MIN_PAGE_SIZE = 1;
+    private static final int MAX_PAGE_SIZE = 50;
+
+    private final TaskRepository taskRepository;
+
+    public TaskServiceImpl(TaskRepository taskRepository) {
+        this.taskRepository = taskRepository;
+    }
+
+    @Override
+    public PageResult<TaskVO> listTasks(
+            long userId,
+            int page,
+            int pageSize,
+            Task.Status status,
+            Task.Priority priority,
+            String keyword) {
+        validatePaging(page, pageSize);
+        Specification<Task> spec = TaskSpecifications.buildListSpec(userId, status, priority, keyword);
+        PageRequest pageable =
+                PageRequest.of(page - 1, pageSize, Sort.by(Sort.Direction.DESC, "updatedAt"));
+        Page<Task> p = taskRepository.findAll(spec, pageable);
+        List<TaskVO> list = p.getContent().stream().map(TaskVO::fromEntity).toList();
+        return new PageResult<>(list, p.getTotalElements(), page, pageSize);
+    }
+
+    @Override
+    public TaskVO getTask(long userId, long taskId) {
+        Task task =
+                taskRepository
+                        .findByIdAndUserId(taskId, userId)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "任务不存在"));
+        return TaskVO.fromEntity(task);
+    }
+
+    @Override
+    @Transactional
+    public long createTask(long userId, TaskRequest request) {
+        Task task = new Task();
+        task.setUserId(userId);
+        applyRequest(task, request);
+        taskRepository.save(task);
+        return task.getId();
+    }
+
+    @Override
+    @Transactional
+    public void updateTask(long userId, long taskId, TaskRequest request) {
+        Task task =
+                taskRepository
+                        .findByIdAndUserId(taskId, userId)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "任务不存在"));
+        applyRequest(task, request);
+    }
+
+    @Override
+    @Transactional
+    public void deleteTask(long userId, long taskId) {
+        Task task =
+                taskRepository
+                        .findByIdAndUserId(taskId, userId)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "任务不存在"));
+        taskRepository.delete(task);
+    }
+
+    private static void validatePaging(int page, int pageSize) {
+        if (page < MIN_PAGE) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "页码须从 1 开始");
+        }
+        if (pageSize < MIN_PAGE_SIZE || pageSize > MAX_PAGE_SIZE) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "每页条数须在 1-50 之间");
+        }
+    }
+
+    private static void applyRequest(Task task, TaskRequest request) {
+        task.setTitle(request.getTitle().trim());
+        task.setDescription(request.getDescription());
+        task.setStatus(request.getStatus());
+        task.setPriority(request.getPriority());
+        task.setDueAt(request.getDueAt());
+    }
+}

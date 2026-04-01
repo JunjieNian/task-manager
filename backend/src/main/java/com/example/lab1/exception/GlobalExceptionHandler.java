@@ -1,0 +1,87 @@
+package com.example.lab1.exception;
+
+import com.example.lab1.common.ErrorCode;
+import com.example.lab1.common.Result;
+import io.jsonwebtoken.JwtException;
+import java.util.HashMap;
+import java.util.Map;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/**
+ * 统一异常处理器，将各类异常转换为 api.md 约定的 {@link Result} 格式。
+ * <p>
+ * Member A 已整合认证与 JWT 相关异常，确保所有响应结构一致。
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    /**
+     * 业务异常（由 BusinessException 抛出）。
+     */
+    @ExceptionHandler(BusinessException.class)
+    public Result<Void> handleBusiness(BusinessException ex) {
+        return Result.error(ex.getCode(), ex.getMessage());
+    }
+
+    /**
+     * 认证异常（如未登录、token 无效/过期）。
+     * <p>
+     * Spring Security 在认证失败时会抛出 AuthenticationException。
+     */
+    @ExceptionHandler(AuthenticationException.class)
+    public Result<Void> handleAuthentication(AuthenticationException ex) {
+        return Result.error(ErrorCode.UNAUTHORIZED, "未登录或登录状态已失效");
+    }
+
+    /**
+     * JWT 解析异常（token 格式错误、签名错误等）。
+     */
+    @ExceptionHandler(JwtException.class)
+    public Result<Void> handleJwt(JwtException ex) {
+        return Result.error(ErrorCode.UNAUTHORIZED, "未登录或登录状态已失效");
+    }
+
+    /**
+     * 权限不足异常（已登录但访问了不属于自己的资源）。
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public Result<Void> handleAccessDenied(AccessDeniedException ex) {
+        return Result.error(ErrorCode.FORBIDDEN, "无权限执行该操作");
+    }
+
+    /**
+     * 请求体 JSON 格式错误（如枚举值非法、字段类型不匹配）。
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public Result<Void> handleUnreadable(HttpMessageNotReadableException ex) {
+        return Result.error(ErrorCode.PARAM_ERROR, "参数格式不正确");
+    }
+
+    /**
+     * {@code @Valid} 校验失败，返回字段级错误详情。
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public Result<Map<String, String>> handleValidation(MethodArgumentNotValidException ex) {
+        Map<String, String> details = new HashMap<>();
+        for (FieldError fe : ex.getBindingResult().getFieldErrors()) {
+            details.put(fe.getField(), fe.getDefaultMessage());
+        }
+        return Result.error(ErrorCode.PARAM_ERROR, "参数校验失败", details);
+    }
+
+    /**
+     * 兜底异常处理，所有未被明确捕获的异常统一返回服务器内部错误。
+     */
+    @ExceptionHandler(Exception.class)
+    public Result<Void> handleGeneric(Exception ex) {
+        // 记录日志，便于排查
+        // log.error("Unexpected error", ex);
+        return Result.error(ErrorCode.SERVER_ERROR, "服务器内部错误");
+    }
+}

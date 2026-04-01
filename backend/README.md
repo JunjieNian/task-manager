@@ -1,0 +1,250 @@
+# 后端模块说明
+
+## 1. 模块简介
+
+本目录存放 Lab1 后端代码，负责提供：
+
+- 用户注册接口
+- 用户登录接口
+- 获取当前登录用户接口
+- 任务列表、详情、新建、更新、删除接口
+- JWT 鉴权
+- 统一错误响应
+
+后端当前默认要求：
+
+- 未登录用户不能访问任务接口
+- 用户只能查看和操作自己的任务
+- 所有接口按统一响应体 `{ code, message, data }` 返回
+
+---
+
+## 2. 技术栈
+
+- Spring Boot 3
+- Spring Web
+- Spring Security
+- Spring Validation
+- Spring Data JPA
+- MySQL 8
+- JWT
+- BCrypt
+
+---
+
+## 3. 目录结构
+
+```text
+backend/
+├─ pom.xml
+└─ src/
+   ├─ main/
+   │  ├─ java/com/example/lab1/
+   │  │  ├─ common/
+   │  │  ├─ config/
+   │  │  ├─ controller/
+   │  │  ├─ dto/
+   │  │  ├─ entity/
+   │  │  ├─ exception/
+   │  │  ├─ repository/
+   │  │  ├─ security/
+   │  │  ├─ service/
+   │  │  └─ Lab1Application.java
+   │  └─ resources/
+   │     ├─ application.yml
+   │     ├─ application-local.yml.example
+   │     └─ schema.sql
+   └─ test/
+```
+
+---
+
+## 4. 环境要求
+
+- JDK 17+
+- Maven 3.6.3+
+- MySQL 8
+
+注意：
+
+- 本工程 **未包含** `mvnw`，请先确认本机已安装 Maven
+- 如果本机只有 Java 11，将无法正常编译和运行当前后端
+
+---
+
+## 5. 数据库准备
+
+### 5.1 创建数据库
+
+登录 MySQL 后执行：
+
+```sql
+CREATE DATABASE lab1 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+### 5.2 本地敏感配置
+
+进入：
+
+- `backend/src/main/resources/`
+
+将：
+
+- `application-local.yml.example`
+
+复制为：
+
+- `application-local.yml`
+
+然后按本机情况填写数据库密码，例如：
+
+```yaml
+spring:
+  datasource:
+    password: "你的MySQL密码"
+```
+
+说明：
+
+- `application-local.yml` 已被 `.gitignore` 忽略，不要提交到仓库
+- 如果本机 MySQL `root` 无密码，可以不创建该文件，直接使用默认配置
+
+---
+
+## 6. 启动方式
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+默认启动地址：
+
+- `http://127.0.0.1:8081`
+
+---
+
+## 7. 开发配置说明
+
+### 7.1 主配置文件
+
+文件：
+
+- `backend/src/main/resources/application.yml`
+
+当前关键配置：
+
+- 服务端口：`8081`
+- 数据库地址：`jdbc:mysql://localhost:3306/lab1`
+- 数据库用户名：`root`
+- 默认数据库密码：空字符串
+- JWT 密钥：`app.jwt.secret`
+- JWT 过期时间：`app.jwt.expiration=86400000`
+
+### 7.2 本地覆盖配置
+
+文件：
+
+- `backend/src/main/resources/application-local.yml`
+
+适合放置：
+
+- 数据库密码
+- 本地端口覆盖
+- 其他不希望提交到仓库的配置
+
+例如修改端口：
+
+```yaml
+server:
+  port: 8082
+```
+
+### 7.3 安全配置
+
+相关文件：
+
+- `src/main/java/com/example/lab1/config/SecurityConfig.java`
+- `src/main/java/com/example/lab1/security/JwtFilter.java`
+- `src/main/java/com/example/lab1/security/SecurityContextCurrentUserIdProvider.java`
+
+当前行为：
+
+- `/api/auth/register`、`/api/auth/login` 放行
+- `/api/tasks/**` 与 `/api/auth/me` 需要认证
+- 未登录或无权限访问时，返回统一 JSON 错误体
+- 当前用户 ID 从 `SecurityContext` 中解析，不再使用固定 mock 用户
+
+### 7.4 `mock-user` Profile 说明
+
+文件：
+
+- `src/main/java/com/example/lab1/security/MockCurrentUserIdProviderConfiguration.java`
+
+当前 `mock-user` profile 仅用于替换 `CurrentUserIdProvider` 实现，便于特定开发/测试场景使用。它 **不会** 自动绕过 Spring Security 的认证要求。
+
+常规联调时，不需要启用该 profile。
+
+---
+
+## 8. 常用命令
+
+### 启动项目
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+### 运行测试
+
+```bash
+cd backend
+mvn test
+```
+
+### 仅编译
+
+```bash
+cd backend
+mvn compile
+```
+
+---
+
+## 9. 联调说明
+
+当前前端开发代理默认指向：
+
+- `http://localhost:8081`
+
+对应文件：
+
+- `frontend/vite.config.js`
+
+因此如果你修改了后端端口，请同时同步前端代理配置。
+
+---
+
+## 10. 常见问题
+
+### 10.1 启动时报 Java 版本过低
+
+请确认：
+
+- `java -version`
+- `mvn -version`
+
+都指向 JDK 17。
+
+### 10.2 启动时报数据库连接失败
+
+请检查：
+
+- MySQL 是否已启动
+- `lab1` 数据库是否已创建
+- `application-local.yml` 中密码是否正确
+
+### 10.3 前端能打开但接口都失败
+
+通常表示后端未成功启动，或前端代理目标端口与后端实际端口不一致。
