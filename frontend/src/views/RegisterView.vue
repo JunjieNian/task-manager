@@ -14,9 +14,6 @@
         <el-form-item label="确认密码">
           <el-input v-model="form.confirmPwd" type="password" placeholder="再次输入密码" />
         </el-form-item>
-        <el-form-item label="邮箱（可选）">
-          <el-input v-model="form.email" placeholder="请输入邮箱" />
-        </el-form-item>
 
         <el-form-item>
           <el-button type="primary" @click="handleRegister" class="register-btn">
@@ -44,8 +41,7 @@ const authStore = useAuthStore()
 const form = ref({
   username: '',
   password: '',
-  confirmPwd: '',
-  email: ''
+  confirmPwd: ''
 })
 
 const handleRegister = async () => {
@@ -65,11 +61,14 @@ const handleRegister = async () => {
   }
 
   try {
-    await authStore.register(form.value)
+    await authStore.register({
+      username: form.value.username,
+      password: form.value.password
+    })
     ElMessage.success('注册成功')
     router.push('/login')
-  } catch (err) {
-    ElMessage.error(err.message || '注册失败')
+  } catch {
+    // 错误提示已由 src/api/request.js 响应拦截器统一处理
   }
 }
 </script>

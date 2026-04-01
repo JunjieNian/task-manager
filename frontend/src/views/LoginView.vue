@@ -49,8 +49,8 @@ const handleLogin = async () => {
     await authStore.login(form.value)
     ElMessage.success('登录成功')
     router.push('/tasks')
-  } catch (err) {
-    ElMessage.error(err.message || '登录失败')
+  } catch {
+    // 错误提示已由 src/api/request.js 响应拦截器统一处理
   }
 }
 </script>
