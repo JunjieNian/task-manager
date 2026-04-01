@@ -79,6 +79,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useTaskStore } from '@/stores/task'
+import { shouldShowNetworkError } from '@/utils/requestError'
 import {
   STATUS_OPTIONS,
   PRIORITY_OPTIONS,
@@ -140,8 +141,10 @@ async function loadTaskData() {
       router.push('/tasks')
     }
   } catch (err) {
-    console.error('[TaskEditView] loadTaskData', err)
-    ElMessage.error('网络异常，请稍后重试')
+    if (shouldShowNetworkError(err)) {
+      console.error('[TaskEditView] loadTaskData', err)
+      ElMessage.error('网络异常，请稍后重试')
+    }
     router.push('/tasks')
   } finally {
     loading.value = false
@@ -167,8 +170,10 @@ async function handleSubmit() {
       ElMessage.error(res.message || '操作失败')
     }
   } catch (err) {
-    console.error('[TaskEditView] handleSubmit', err)
-    ElMessage.error('网络异常，请稍后重试')
+    if (shouldShowNetworkError(err)) {
+      console.error('[TaskEditView] handleSubmit', err)
+      ElMessage.error('网络异常，请稍后重试')
+    }
   } finally {
     loading.value = false
   }

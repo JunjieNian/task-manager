@@ -38,12 +38,16 @@ export const useTaskStore = defineStore('task', () => {
    */
   async function fetchTask(id) {
     loading.value = true
+    currentTask.value = null
     try {
       const res = await taskApi.get(id)
       if (res.code === 0) {
         currentTask.value = res.data
       }
       return res
+    } catch (err) {
+      currentTask.value = null
+      throw err
     } finally {
       loading.value = false
     }

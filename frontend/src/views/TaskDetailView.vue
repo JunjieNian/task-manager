@@ -54,6 +54,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useTaskStore } from '@/stores/task'
 import { formatDateTime } from '@/utils/date'
+import { shouldShowNetworkError } from '@/utils/requestError'
 import { statusLabel, statusTagType, priorityLabel, priorityTagType } from '@/constants/task'
 
 const route = useRoute()
@@ -65,9 +66,13 @@ const task = computed(() => taskStore.currentTask)
 
 /** 页面挂载时根据路由参数加载任务详情 */
 onMounted(async () => {
-  const res = await taskStore.fetchTask(taskId.value)
-  if (res.code !== 0) {
-    ElMessage.error(res.message || '获取任务详情失败')
+  try {
+    await taskStore.fetchTask(taskId.value)
+  } catch (err) {
+    if (shouldShowNetworkError(err)) {
+      console.error('[TaskDetailView] fetchTask', err)
+      ElMessage.error('网络异常，请稍后重试')
+    }
   }
 })
 </script>
