@@ -1,9 +1,43 @@
 import axios from 'axios'
+import { useAuthStore } from '@/stores/auth'
+import router from '@/router'
 
-// 拦截器中的 token 注入与 401 处理由 Member C (feature/frontend-auth) 补充
 const request = axios.create({
   baseURL: '/api',
   timeout: 10000
 })
+
+// 请求拦截器：注入token
+request.interceptors.request.use(
+  config => {
+    const authStore = useAuthStore()
+    if (authStore.token) {
+      config.headers.Authorization = `Bearer ${authStore.token}`
+    }
+    return config
+  },
+  err => Promise.reject(err)
+)
+
+// 响应拦截器
+request.interceptors.response.use(
+  res => {
+    const { code, msg } = res.data
+    if (code !== 0) {
+      ElMessage.error(msg || '请求失败')
+      return Promise.reject(res.data)
+    }
+    return res.data
+  },
+  err => {
+    if (err.response?.status === 401) {
+      const authStore = useAuthStore()
+      authStore.logout()
+      router.push('/login')
+      ElMessage.error('登录已过期，请重新登录')
+    }
+    return Promise.reject(err)
+  }
+)
 
 export default request
