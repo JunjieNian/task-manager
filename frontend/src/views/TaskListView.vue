@@ -116,6 +116,7 @@ import { useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useTaskStore } from '@/stores/task'
 import { formatDateTime } from '@/utils/date'
+import { shouldShowNetworkError } from '@/utils/requestError'
 import {
   STATUS_OPTIONS,
   PRIORITY_OPTIONS,
@@ -151,9 +152,13 @@ async function loadTasks() {
   if (filters.status) params.status = filters.status
   if (filters.priority) params.priority = filters.priority
 
-  const res = await taskStore.fetchTasks(params)
-  if (res.code !== 0) {
-    ElMessage.error(res.message || '获取任务列表失败')
+  try {
+    await taskStore.fetchTasks(params)
+  } catch (err) {
+    if (shouldShowNetworkError(err)) {
+      console.error('[TaskListView] loadTasks', err)
+      ElMessage.error('网络异常，请稍后重试')
+    }
   }
 }
 
@@ -191,8 +196,11 @@ async function handleDelete(row) {
     } else {
       ElMessage.error(res.message || '删除失败')
     }
-  } catch {
-    ElMessage.error('网络异常，请稍后重试')
+  } catch (err) {
+    if (shouldShowNetworkError(err)) {
+      console.error('[TaskListView] handleDelete', err)
+      ElMessage.error('网络异常，请稍后重试')
+    }
   }
 }
 

@@ -1,8 +1,16 @@
 import request from './request'
 
-// TODO: 由 Member C (feature/frontend-auth) 实现
-export const authApi = {
-  register: (data) => request.post('/auth/register', data),
-  login: (data) => request.post('/auth/login', data),
-  me: () => request.get('/auth/me')
+// 登录
+export function login(data) {
+  return request.post('/auth/login', data)
+}
+
+// 注册
+export function register(data) {
+  return request.post('/auth/register', data)
+}
+
+// 获取当前用户信息
+export function getMe() {
+  return request.get('/auth/me')
 }

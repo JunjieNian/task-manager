@@ -22,11 +22,11 @@ export const useTaskStore = defineStore('task', () => {
     loading.value = true
     try {
       const res = await taskApi.list(params)
-      if (res.data.code === 0) {
-        tasks.value = res.data.data.list
-        total.value = res.data.data.total
+      if (res.code === 0) {
+        tasks.value = res.data.list
+        total.value = res.data.total
       }
-      return res.data
+      return res
     } finally {
       loading.value = false
     }
@@ -38,12 +38,16 @@ export const useTaskStore = defineStore('task', () => {
    */
   async function fetchTask(id) {
     loading.value = true
+    currentTask.value = null
     try {
       const res = await taskApi.get(id)
-      if (res.data.code === 0) {
-        currentTask.value = res.data.data
+      if (res.code === 0) {
+        currentTask.value = res.data
       }
-      return res.data
+      return res
+    } catch (err) {
+      currentTask.value = null
+      throw err
     } finally {
       loading.value = false
     }
@@ -55,7 +59,7 @@ export const useTaskStore = defineStore('task', () => {
    */
   async function createTask(data) {
     const res = await taskApi.create(data)
-    return res.data
+    return res
   }
 
   /**
@@ -65,7 +69,7 @@ export const useTaskStore = defineStore('task', () => {
    */
   async function updateTask(id, data) {
     const res = await taskApi.update(id, data)
-    return res.data
+    return res
   }
 
   /**
@@ -74,7 +78,7 @@ export const useTaskStore = defineStore('task', () => {
    */
   async function deleteTask(id) {
     const res = await taskApi.remove(id)
-    return res.data
+    return res
   }
 
   return {

@@ -1,21 +1,23 @@
 # Lab1 协作式任务管理系统
 
 ## 1. 项目简介
-本项目为软件工程课程 Lab1，实现一个前后端分离、基于数据库的协作式任务管理系统最小可运行版本。
-Lab1 阶段主要完成以下功能：
+
+本项目是软件工程课程 Lab1 的前后端分离实验项目，实现一个最小可运行的协作式任务管理系统。当前版本已覆盖：
 
 - 用户注册
 - 用户登录
-- 登录状态维护
+- JWT 登录状态维护
 - 个人任务的创建、查看、修改、删除
-- 不同用户之间的任务数据隔离
+- 基于当前登录用户的任务数据隔离
 
-本系统后续将作为后续 Lab 的基础，继续扩展团队协作、权限控制、复杂业务等功能。
+项目代码采用前后端分离结构，前端使用 Vue 3 + Vite，后端使用 Spring Boot 3 + Spring Security + JPA，数据库使用 MySQL 8。
 
 ---
 
 ## 2. 技术栈
+
 ### 前端
+
 - Vue 3
 - Vite
 - Vue Router
@@ -24,30 +26,159 @@ Lab1 阶段主要完成以下功能：
 - Element Plus
 
 ### 后端
+
 - Spring Boot 3
 - Spring Web
+- Spring Security
 - Spring Validation
 - Spring Data JPA
-
-### 数据库
-- MySQL 8（本机连接与 `application-local.yml` 配置步骤见 `backend/README.md`）
-
-### 认证与安全
 - JWT
 - BCrypt
+
+### 数据库
+
+- MySQL 8
 
 ---
 
 ## 3. 项目结构
+
 ```text
 Lab1/
 ├─ README.md
 ├─ docs/
 │  ├─ api.md
 │  ├─ database.md
-│  ├─ team-roles.md
-│  └─ team-rules.md
+│  ├─ team-role.md
+│  └─ team-rule.md
 ├─ backend/
-│  └─ README.md
+│  ├─ README.md
+│  ├─ pom.xml
+│  └─ src/
 └─ frontend/
-   └─ README.md
+   ├─ README.md
+   ├─ package.json
+   └─ src/
+```
+
+---
+
+## 4. 环境要求
+
+### 前端
+
+- Node.js 18+
+- npm 9+
+
+### 后端
+
+- JDK 17+
+- Maven 3.6.3+（仓库未包含 `mvnw`，需本机自行安装）
+- MySQL 8
+
+---
+
+## 5. 快速启动
+
+推荐先启动后端，再启动前端。
+
+### 第一步：准备数据库
+
+登录 MySQL 后执行：
+
+```sql
+CREATE DATABASE lab1 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+### 第二步：启动后端
+
+详细说明见 `backend/README.md`。最小启动步骤如下：
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+后端默认地址：
+
+- `http://127.0.0.1:8081`
+
+### 第三步：启动前端
+
+详细说明见 `frontend/README.md`。最小启动步骤如下：
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+前端默认地址：
+
+- `http://127.0.0.1:5173`
+
+如果 `5173` 已被占用，Vite 会自动切到 `5174`、`5175` 等其他空闲端口。
+
+---
+
+## 6. 开发配置概览
+
+### 前端代理
+
+前端开发服务器已配置 `/api` 反向代理，请求会转发到后端：
+
+- 代理配置文件：`frontend/vite.config.js`
+- 默认代理目标：`http://localhost:8081`
+
+### 后端本地覆盖配置
+
+后端支持通过 `backend/src/main/resources/application-local.yml` 覆盖本机敏感配置：
+
+- 数据库密码
+- 本地端口
+- 其他不希望提交到仓库的配置
+
+模板文件位于：
+
+- `backend/src/main/resources/application-local.yml.example`
+
+---
+
+## 7. 常用开发命令
+
+### 前端
+
+```bash
+cd frontend
+npm install
+npm run dev
+npm run build
+```
+
+### 后端
+
+```bash
+cd backend
+mvn spring-boot:run
+mvn test
+```
+
+---
+
+## 8. 文档入口
+
+- 接口文档：`docs/api.md`
+- 数据库设计：`docs/database.md`
+- 小组分工：`docs/team-role.md`
+- Git 协作规范：`docs/team-rule.md`
+- 前端说明：`frontend/README.md`
+- 后端说明：`backend/README.md`
+
+---
+
+## 9. 当前说明
+
+- 当前整合分支默认后端端口为 `8081`
+- 前端通过 `/api` 代理访问后端，无需在代码里写完整域名
+- 登录后前端会在本地存储 token，并在页面刷新后尝试恢复当前用户信息
+
