@@ -1,5 +1,6 @@
 package com.example.lab1.controller;
 
+import com.example.lab1.common.ErrorCode;
 import com.example.lab1.common.Result;
 import com.example.lab1.dto.LoginRequest;
 import com.example.lab1.dto.LoginResponse;
