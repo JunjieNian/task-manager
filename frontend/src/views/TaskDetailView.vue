@@ -11,7 +11,7 @@
       <template v-if="task">
         <h2 class="task-title">{{ task.title }}</h2>
 
-        <el-descriptions :column="2" border>
+        <el-descriptions :column="1" border>
           <el-descriptions-item label="状态">
             <el-tag :type="statusTagType(task.status)" size="small">
               {{ statusLabel(task.status) }}
