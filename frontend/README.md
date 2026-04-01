@@ -1,5 +1,4 @@
-
-`frontend/README.md`
+﻿`frontend/README.md`
 
 ```md
 # 前端模块说明
@@ -64,12 +63,11 @@ npm install
 npm run dev
 ```
 
-> 开发服务器已配置 `/api` 反向代理，会自动将接口请求转发到后端 `http://localhost:8080`，联调时无需修改任何配置。
+> 开发服务器已配置 `/api` 反向代理，会自动将接口请求转发到后端 `http://localhost:8081`，联调时无需修改任何配置。
 
 ## 6. 分工说明
 
 ### Member C — `feature/frontend-auth`
-
 负责认证模块，需填充以下文件：
 
 | 文件 | 需完成的内容 |
@@ -83,7 +81,6 @@ npm run dev
 ---
 
 ### Member D — `feature/frontend-task`
-
 负责任务模块，需填充以下文件：
 
 | 文件 | 需完成的内容 |
@@ -91,4 +88,5 @@ npm run dev
 | `src/views/TaskListView.vue` | 任务列表展示、按状态/优先级筛选、新建/编辑/删除操作 |
 | `src/stores/task.js` | `fetchTasks` / `createTask` / `updateTask` / `deleteTask` actions |
 | `src/views/TaskDetailView.vue` | （新建）任务详情页，展示完整字段 |
-| `src/views/TaskEditView.vue` | （新建）任务创建/编辑表单页 |
+| `src/views/TaskEditView.vue` | （新建）任务创建/编辑表单 |
+```

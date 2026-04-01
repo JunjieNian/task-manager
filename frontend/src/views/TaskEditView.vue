@@ -139,7 +139,8 @@ async function loadTaskData() {
       ElMessage.error(res.message || '获取任务数据失败')
       router.push('/tasks')
     }
-  } catch {
+  } catch (err) {
+    console.error('[TaskEditView] loadTaskData', err)
     ElMessage.error('网络异常，请稍后重试')
     router.push('/tasks')
   } finally {
@@ -165,7 +166,8 @@ async function handleSubmit() {
     } else {
       ElMessage.error(res.message || '操作失败')
     }
-  } catch {
+  } catch (err) {
+    console.error('[TaskEditView] handleSubmit', err)
     ElMessage.error('网络异常，请稍后重试')
   } finally {
     loading.value = false

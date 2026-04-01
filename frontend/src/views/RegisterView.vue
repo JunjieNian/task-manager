@@ -4,18 +4,15 @@
     <div class="register-card">
       <h2>用户注册</h2>
 
-      <el-form v-model="form" class="register-form">
+      <el-form :model="form" class="register-form">
         <el-form-item label="用户名">
-          <el-input v-model="form.username" placeholder="至少6位" />
+          <el-input v-model="form.username" placeholder="4~20位，只允许字母、数字、下划线" />
         </el-form-item>
         <el-form-item label="密码">
-          <el-input v-model="form.password" type="password" placeholder="至少6位" />
+          <el-input v-model="form.password" type="password" placeholder="至少6位，须同时含字母与数字" />
         </el-form-item>
         <el-form-item label="确认密码">
           <el-input v-model="form.confirmPwd" type="password" placeholder="再次输入密码" />
-        </el-form-item>
-        <el-form-item label="邮箱（可选）">
-          <el-input v-model="form.email" placeholder="请输入邮箱" />
         </el-form-item>
 
         <el-form-item>
@@ -44,18 +41,17 @@ const authStore = useAuthStore()
 const form = ref({
   username: '',
   password: '',
-  confirmPwd: '',
-  email: ''
+  confirmPwd: ''
 })
 
 const handleRegister = async () => {
-  if (!form.value.username || form.value.username.length < 6) {
-    ElMessage.warning('用户名长度不能小于 6 位')
+  if (!/^[a-zA-Z0-9_]{4,20}$/.test(form.value.username)) {
+    ElMessage.warning('用户名需为 4~20 位字母、数字或下划线')
     return
   }
 
-  if (!form.value.password || form.value.password.length < 6) {
-    ElMessage.warning('密码长度不能小于 6 位')
+  if (!/^(?=.*[A-Za-z])(?=.*\d).{6,}$/.test(form.value.password)) {
+    ElMessage.warning('密码至少 6 位，且必须同时包含字母和数字')
     return
   }
 
@@ -65,11 +61,14 @@ const handleRegister = async () => {
   }
 
   try {
-    await authStore.register(form.value)
+    await authStore.register({
+      username: form.value.username,
+      password: form.value.password
+    })
     ElMessage.success('注册成功')
     router.push('/login')
-  } catch (err) {
-    ElMessage.error(err.message || '注册失败')
+  } catch {
+    // 错误提示已由 src/api/request.js 响应拦截器统一处理
   }
 }
 </script>

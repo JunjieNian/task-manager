@@ -4,7 +4,7 @@
     <div class="login-card">
       <h2>用户登录</h2>
 
-      <el-form v-model="form" class="login-form">
+      <el-form :model="form" class="login-form">
         <el-form-item label="用户名">
           <el-input v-model="form.username" placeholder="请输入用户名" />
         </el-form-item>
@@ -41,12 +41,16 @@ const form = ref({
 })
 
 const handleLogin = async () => {
+  if (!form.value.username || !form.value.password) {
+    ElMessage.warning('用户名和密码不能为空')
+    return
+  }
   try {
     await authStore.login(form.value)
     ElMessage.success('登录成功')
     router.push('/tasks')
-  } catch (err) {
-    ElMessage.error(err.message || '登录失败')
+  } catch {
+    // 错误提示已由 src/api/request.js 响应拦截器统一处理
   }
 }
 </script>

@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import router from '@/router'
 
@@ -22,9 +23,9 @@ request.interceptors.request.use(
 // 响应拦截器
 request.interceptors.response.use(
   res => {
-    const { code, msg } = res.data
+    const { code, message } = res.data
     if (code !== 0) {
-      ElMessage.error(msg || '请求失败')
+      ElMessage.error(message || '请求失败')
       return Promise.reject(res.data)
     }
     return res.data
