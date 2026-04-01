@@ -31,12 +31,23 @@ request.interceptors.response.use(
     return res.data
   },
   err => {
-    if (err.response?.status === 401) {
+    const responseData = err.response?.data
+
+    if (responseData && typeof responseData === 'object' && 'code' in responseData) {
       const authStore = useAuthStore()
-      authStore.logout()
-      router.push('/login')
-      ElMessage.error('登录已过期，请重新登录')
+      const { code, message } = responseData
+
+      if (err.response?.status === 401 || code === 40100) {
+        authStore.logout()
+        router.push('/login')
+        ElMessage.error(message || '登录已过期，请重新登录')
+      } else {
+        ElMessage.error(message || '请求失败')
+      }
+
+      return Promise.reject(responseData)
     }
+
     return Promise.reject(err)
   }
 )
