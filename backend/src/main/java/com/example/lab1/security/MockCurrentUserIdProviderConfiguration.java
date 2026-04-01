@@ -19,7 +19,7 @@ import org.springframework.core.annotation.Order;
  * {@code @SpringBootApplication(exclude = ...)}），避免两个 {@code CurrentUserIdProvider} 或未注册 JWT 实现。
  */
 @Configuration
-@Profile("!prod")
+@Profile("mock-user")
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class MockCurrentUserIdProviderConfiguration {
 
