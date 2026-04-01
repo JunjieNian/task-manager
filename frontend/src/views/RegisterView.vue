@@ -4,7 +4,7 @@
     <div class="register-card">
       <h2>用户注册</h2>
 
-      <el-form v-model="form" class="register-form">
+      <el-form :model="form" class="register-form">
         <el-form-item label="用户名">
           <el-input v-model="form.username" placeholder="至少6位" />
         </el-form-item>
