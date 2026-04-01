@@ -1,5 +1,4 @@
 <template>
-  <div class="top-bar">协作式任务管理系统</div>
   <div class="register-container">
     <div class="register-card">
       <h2>用户注册</h2>
@@ -74,23 +73,8 @@ const handleRegister = async () => {
 </script>
 
 <style scoped>
-.top-bar {
-  width: 100%;
-  height: 50px;
-  background-color: #3283f5;
-  color: white;
-  text-align: center;
-  line-height: 50px;
-  font-size: 22px;
-  font-weight: 500;
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 999;
-}
-
 .register-container {
-  min-height: 100vh;
+  min-height: calc(100vh - 56px);
   display: flex;
   align-items: center;
   justify-content: center;
