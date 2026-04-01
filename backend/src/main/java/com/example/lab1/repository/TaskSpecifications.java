@@ -33,9 +33,30 @@ public final class TaskSpecifications {
                 return cb.conjunction();
             }
             String trimmed = keyword.trim();
-            String escaped =
-                    trimmed.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-            return cb.like(root.get("title"), "%" + escaped + "%", '\\');
+
+            // 允许“保持相对次序但不要求连续”的检索，例如：
+            // “数分” -> "%数%分%"，可命中“数学分析”
+            StringBuilder pattern = new StringBuilder();
+            pattern.append('%');
+            for (int i = 0; i < trimmed.length(); i++) {
+                char ch = trimmed.charAt(i);
+                if (Character.isWhitespace(ch)) {
+                    continue;
+                }
+
+                // 转义 LIKE 特殊字符：\, %, _
+                if (ch == '\\' || ch == '%' || ch == '_') {
+                    pattern.append('\\');
+                }
+                pattern.append(ch).append('%');
+            }
+
+            if (pattern.length() == 1) {
+                // keyword 全是空白字符的情况
+                return cb.conjunction();
+            }
+
+            return cb.like(root.get("title"), pattern.toString(), '\\');
         };
     }
 
