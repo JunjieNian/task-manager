@@ -12,7 +12,6 @@ import com.example.lab1.service.TaskService;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,9 +41,10 @@ public class TaskServiceImpl implements TaskService {
             Task.Priority priority,
             String keyword) {
         validatePaging(page, pageSize);
-        Specification<Task> spec = TaskSpecifications.buildListSpec(userId, status, priority, keyword);
-        PageRequest pageable =
-                PageRequest.of(page - 1, pageSize, Sort.by(Sort.Direction.DESC, "updatedAt"));
+        Specification<Task> spec =
+                TaskSpecifications.buildListSpec(userId, status, priority, keyword)
+                        .and(TaskSpecifications.orderByStatusDueAtPriorityUpdatedAt());
+        PageRequest pageable = PageRequest.of(page - 1, pageSize);
         Page<Task> p = taskRepository.findAll(spec, pageable);
         List<TaskVO> list = p.getContent().stream().map(TaskVO::fromEntity).toList();
         return new PageResult<>(list, p.getTotalElements(), page, pageSize);
