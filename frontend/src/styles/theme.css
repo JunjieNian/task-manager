@@ -1,0 +1,321 @@
+:root {
+  /* Tech-blue palette */
+  --app-bg: #0b1020;
+  --app-bg-soft: #0e1630;
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-strong: rgba(255, 255, 255, 0.1);
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text: rgba(255, 255, 255, 0.92);
+  --text-muted: rgba(255, 255, 255, 0.68);
+  --text-faint: rgba(255, 255, 255, 0.52);
+
+  --brand: #48a6ff;
+  --brand-2: #22d3ee;
+  --brand-glow: rgba(72, 166, 255, 0.35);
+
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --shadow-sm: 0 10px 30px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 18px 50px rgba(0, 0, 0, 0.35);
+  --shadow-glow: 0 0 0 1px var(--border), 0 18px 60px rgba(72, 166, 255, 0.08);
+
+  --space-1: 8px;
+  --space-2: 12px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+
+  /* Element Plus — 与深色科技底协调（不改变组件 API，仅主题变量） */
+  --el-color-primary: #48a6ff;
+  --el-color-primary-rgb: 72, 166, 255;
+  --el-text-color-primary: rgba(255, 255, 255, 0.92);
+  --el-text-color-regular: rgba(255, 255, 255, 0.78);
+  --el-text-color-secondary: rgba(255, 255, 255, 0.55);
+  --el-text-color-placeholder: rgba(255, 255, 255, 0.38);
+  --el-fill-color-blank: rgba(255, 255, 255, 0.06);
+  --el-fill-color-light: rgba(255, 255, 255, 0.1);
+  --el-fill-color-lighter: rgba(255, 255, 255, 0.04);
+  --el-bg-color: rgba(255, 255, 255, 0.04);
+  --el-border-color: rgba(255, 255, 255, 0.18);
+  --el-border-color-light: rgba(255, 255, 255, 0.14);
+  --el-border-color-lighter: rgba(255, 255, 255, 0.1);
+  --el-border-color-extra-light: rgba(255, 255, 255, 0.08);
+  --el-mask-color: rgba(5, 10, 25, 0.65);
+}
+
+/* App background */
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 600px at 20% 0%, rgba(72, 166, 255, 0.22), transparent 60%),
+    radial-gradient(900px 500px at 85% 20%, rgba(34, 211, 238, 0.18), transparent 55%),
+    linear-gradient(180deg, var(--app-bg), var(--app-bg-soft));
+  color: var(--text);
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+}
+
+/* Element Plus — 通用 */
+.el-card {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(12px);
+}
+
+.el-button {
+  border-radius: var(--radius-control);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+
+.el-button--primary {
+  box-shadow: 0 8px 24px rgba(72, 166, 255, 0.25);
+}
+
+.el-button--primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px rgba(72, 166, 255, 0.35);
+}
+
+.el-input__wrapper,
+.el-textarea__wrapper,
+.el-select__wrapper {
+  border-radius: var(--radius-control);
+  background: rgba(255, 255, 255, 0.06) !important;
+  box-shadow: 0 0 0 1px var(--border) inset !important;
+}
+
+.el-input__wrapper:hover,
+.el-textarea__wrapper:hover,
+.el-select__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--border-strong) inset !important;
+}
+
+.el-input__wrapper.is-focus,
+.el-textarea__wrapper.is-focus,
+.el-select__wrapper.is-focused {
+  box-shadow:
+    0 0 0 1px rgba(72, 166, 255, 0.55) inset,
+    0 0 0 3px rgba(72, 166, 255, 0.12) !important;
+}
+
+/* 表格 */
+.el-table {
+  --el-table-bg-color: rgba(255, 255, 255, 0.04);
+  --el-table-tr-bg-color: rgba(255, 255, 255, 0.04);
+  --el-table-header-bg-color: rgba(255, 255, 255, 0.08);
+  --el-table-row-hover-bg-color: rgba(72, 166, 255, 0.12);
+  --el-table-border-color: rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* 分页 */
+.el-pagination {
+  --el-pagination-bg-color: rgba(255, 255, 255, 0.06);
+  --el-pagination-button-color: var(--el-text-color-regular);
+  --el-pagination-hover-color: var(--brand);
+}
+
+.el-pagination .el-pager li.is-active {
+  color: #fff !important;
+  background: linear-gradient(135deg, var(--brand), var(--brand-2)) !important;
+  border-radius: 8px;
+}
+
+/* 描述列表 */
+.el-descriptions {
+  --el-descriptions-item-bordered-label-background: rgba(255, 255, 255, 0.06);
+}
+
+.el-descriptions__label {
+  color: var(--text-muted) !important;
+}
+
+.el-descriptions__content {
+  color: var(--text) !important;
+}
+
+/* 空状态 */
+.el-empty__description {
+  color: var(--text-muted) !important;
+}
+
+/* 弹层类组件 */
+.el-message-box {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: rgba(14, 22, 48, 0.92);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-md);
+}
+
+.el-overlay-dialog {
+  backdrop-filter: blur(4px);
+}
+
+/* ========== 下拉 / 日期等弹出层（修复：浅色面板 + 全局浅色文字 → 看不见）========== */
+.el-popper.is-light,
+.el-select-dropdown,
+.el-picker__popper,
+.el-cascader__dropdown,
+.el-time-panel {
+  background: rgba(14, 22, 48, 0.96) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-md) !important;
+  backdrop-filter: blur(14px);
+  color: var(--text) !important;
+}
+
+.el-select-dropdown__item {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+
+.el-select-dropdown__item.is-hovering,
+.el-select-dropdown__item:hover {
+  background: rgba(72, 166, 255, 0.14) !important;
+}
+
+.el-select-dropdown__item.is-selected {
+  color: var(--brand) !important;
+  font-weight: 600;
+}
+
+.el-select-dropdown__empty {
+  color: var(--text-muted) !important;
+}
+
+/* 日期面板内部 */
+.el-picker-panel,
+.el-date-picker,
+.el-date-range-picker {
+  --el-datepicker-text-color: rgba(255, 255, 255, 0.9);
+  --el-datepicker-off-text-color: rgba(255, 255, 255, 0.32);
+  --el-datepicker-header-text-color: rgba(255, 255, 255, 0.82);
+  --el-datepicker-hover-text-color: #fff;
+  --el-datepicker-active-color: var(--brand);
+  background: transparent !important;
+  color: rgba(255, 255, 255, 0.9) !important;
+  border: none !important;
+}
+
+.el-picker-panel__icon-btn,
+.el-date-picker__header-label {
+  color: rgba(255, 255, 255, 0.82) !important;
+}
+
+.el-date-table th {
+  color: rgba(255, 255, 255, 0.55) !important;
+}
+
+.el-date-table td .el-date-table-cell__text {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.el-date-table td.today .el-date-table-cell__text {
+  color: var(--brand-2) !important;
+  font-weight: 600;
+}
+
+.el-date-table td.current:not(.disabled) .el-date-table-cell__text {
+  background: linear-gradient(135deg, var(--brand), var(--brand-2)) !important;
+  color: #0b1020 !important;
+}
+
+/* ========== Tag：状态 / 优先级，与深色科技底协调 ========== */
+.el-tag {
+  border-radius: 999px;
+  font-weight: 600;
+  border-width: 1px;
+}
+
+/* 主色（常用于「进行中」等默认 primary） */
+.el-tag--primary {
+  --el-tag-bg-color: rgba(72, 166, 255, 0.16);
+  --el-tag-border-color: rgba(72, 166, 255, 0.45);
+  --el-tag-text-color: #bfdbfe;
+}
+
+/* 待处理 / 信息 */
+.el-tag--info {
+  --el-tag-bg-color: rgba(148, 163, 184, 0.14);
+  --el-tag-border-color: rgba(148, 163, 184, 0.38);
+  --el-tag-text-color: #e2e8f0;
+}
+
+/* 已完成 */
+.el-tag--success {
+  --el-tag-bg-color: rgba(52, 211, 153, 0.14);
+  --el-tag-border-color: rgba(52, 211, 153, 0.42);
+  --el-tag-text-color: #6ee7b7;
+}
+
+/* 中优先级 */
+.el-tag--warning {
+  --el-tag-bg-color: rgba(251, 191, 36, 0.14);
+  --el-tag-border-color: rgba(251, 191, 36, 0.45);
+  --el-tag-text-color: #fde68a;
+}
+
+/* 高优先级 */
+.el-tag--danger {
+  --el-tag-bg-color: rgba(251, 113, 133, 0.14);
+  --el-tag-border-color: rgba(251, 113, 133, 0.45);
+  --el-tag-text-color: #fecdd3;
+}
+
+/* plain 变体（任务列表里优先级常用） */
+.el-tag--plain.el-tag--primary {
+  --el-tag-bg-color: transparent;
+  --el-tag-border-color: rgba(72, 166, 255, 0.55);
+  --el-tag-text-color: #dbeafe;
+}
+
+.el-tag--plain.el-tag--info {
+  --el-tag-bg-color: transparent;
+  --el-tag-border-color: rgba(148, 163, 184, 0.5);
+  --el-tag-text-color: #e2e8f0;
+}
+
+.el-tag--plain.el-tag--warning {
+  --el-tag-bg-color: transparent;
+  --el-tag-border-color: rgba(251, 191, 36, 0.55);
+  --el-tag-text-color: #fde68a;
+}
+
+.el-tag--plain.el-tag--danger {
+  --el-tag-bg-color: transparent;
+  --el-tag-border-color: rgba(251, 113, 133, 0.55);
+  --el-tag-text-color: #fecdd3;
+}
+
+.el-tag--plain.el-tag--success {
+  --el-tag-bg-color: transparent;
+  --el-tag-border-color: rgba(52, 211, 153, 0.55);
+  --el-tag-text-color: #6ee7b7;
+}
+
+/* Links */
+a {
+  color: var(--brand);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}

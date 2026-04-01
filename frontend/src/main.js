@@ -4,6 +4,7 @@ import { createPinia } from 'pinia'
 // 若需缩小体积，可改为按需引入：在 Vite 中配置 unplugin-vue-components + unplugin-auto-import。
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
+import './styles/theme.css'
 import App from './App.vue'
 import router from './router'
 import { useAuthStore } from '@/stores/auth'

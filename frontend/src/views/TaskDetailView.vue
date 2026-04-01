@@ -1,7 +1,7 @@
 <template>
   <div class="task-detail-container">
     <div class="page-header">
-      <el-button @click="router.push('/tasks')">返回列表</el-button>
+      <el-button class="page-header__back" @click="router.push('/tasks')">返回列表</el-button>
       <el-button type="primary" @click="router.push(`/tasks/${taskId}/edit`)">
         编辑
       </el-button>
@@ -39,7 +39,9 @@
 
         <div class="task-description-section">
           <h3>描述</h3>
-          <p class="task-description">{{ task.description || '暂无描述' }}</p>
+          <div class="task-description-block">
+            <p class="task-description">{{ task.description || '暂无描述' }}</p>
+          </div>
         </div>
       </template>
 
@@ -81,33 +83,59 @@ onMounted(async () => {
 .task-detail-container {
   max-width: 800px;
   margin: 0 auto;
-  padding: 24px;
 }
 
 .page-header {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 20px;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.page-header__back {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.page-header__back:hover {
+  border-color: rgba(72, 166, 255, 0.45);
+  color: var(--brand);
 }
 
 .task-title {
-  margin: 0 0 20px;
+  margin: 0 0 var(--space-4);
   font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  line-height: 1.35;
 }
 
 .task-description-section {
-  margin-top: 24px;
+  margin-top: var(--space-4);
 }
 
 .task-description-section h3 {
-  margin-bottom: 8px;
-  font-size: 16px;
-  color: #606266;
+  margin: 0 0 var(--space-2);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.task-description-block {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  padding: var(--space-3);
 }
 
 .task-description {
-  line-height: 1.6;
+  margin: 0;
+  line-height: 1.65;
   white-space: pre-wrap;
-  color: #303133;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 </style>

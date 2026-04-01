@@ -1,7 +1,10 @@
 <template>
   <div class="task-list-container">
     <div class="page-header">
-      <h2>我的任务</h2>
+      <div class="page-header__text">
+        <h2 class="page-header__title">我的任务</h2>
+        <p class="page-header__hint">按状态与截止时间快速处理待办</p>
+      </div>
       <el-button type="primary" @click="handleCreate">新建任务</el-button>
     </div>
 
@@ -213,26 +216,47 @@ onMounted(() => {
 .task-list-container {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 24px;
 }
 
 .page-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
-.page-header h2 {
+.page-header__text {
+  min-width: 0;
+}
+
+.page-header__title {
   margin: 0;
-  font-size: 22px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: linear-gradient(135deg, #eaf2ff 0%, var(--brand) 55%, var(--brand-2) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.page-header__hint {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 .filter-bar {
   display: flex;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
   flex-wrap: wrap;
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(10px);
 }
 
 .filter-keyword {
@@ -242,15 +266,18 @@ onMounted(() => {
 .pagination-wrapper {
   display: flex;
   justify-content: flex-end;
-  margin-top: 16px;
+  margin-top: var(--space-3);
 }
 
 .task-title-link {
-  color: var(--el-color-primary);
+  color: var(--brand);
+  font-weight: 600;
   text-decoration: none;
+  transition: color 0.15s ease;
 }
 
 .task-title-link:hover {
+  color: var(--brand-2);
   text-decoration: underline;
 }
 </style>
