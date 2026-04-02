@@ -1,6 +1,6 @@
 import request from './request'
 
-// TODO: 由 Member D (feature/frontend-task) 实现
+/** 任务 REST 接口封装，路径与 docs/api.md §6 一致。 */
 export const taskApi = {
   list: (params) => request.get('/tasks', { params }),
   get: (id) => request.get(`/tasks/${id}`),

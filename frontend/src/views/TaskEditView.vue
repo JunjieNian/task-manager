@@ -1,7 +1,12 @@
 <template>
   <div class="task-edit-container">
     <div class="page-header">
-      <h2>{{ isEdit ? '编辑任务' : '新建任务' }}</h2>
+      <div class="page-header__text">
+        <h2 class="page-header__title">{{ isEdit ? '编辑任务' : '新建任务' }}</h2>
+        <p class="page-header__hint">
+          {{ isEdit ? '修改后将按最新内容保存' : '填写任务信息并创建' }}
+        </p>
+      </div>
     </div>
 
     <el-card v-loading="loading">
@@ -190,15 +195,23 @@ onMounted(() => {
 .task-edit-container {
   max-width: 700px;
   margin: 0 auto;
-  padding: 24px;
 }
 
 .page-header {
-  margin-bottom: 20px;
+  margin-bottom: var(--space-4);
 }
 
-.page-header h2 {
+.page-header__title {
   margin: 0;
-  font-size: 22px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.page-header__hint {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
 }
 </style>

@@ -27,7 +27,12 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 
-/** {@link TaskServiceImpl} 分页校验与仓储交互（Mock，不连库）。 */
+/**
+ * {@link TaskServiceImpl} 分页校验与仓储交互（Mock，不连库）。
+ * <p>
+ * 关键字检索（顺序子序列 LIKE）与列表排序规则见 {@link com.example.lab1.repository.TaskSpecificationsTest} 与
+ * {@link com.example.lab1.repository.TaskSpecificationsIntegrationTest}。
+ */
 @ExtendWith(MockitoExtension.class)
 class TaskServiceImplTest {
 

@@ -2,180 +2,57 @@
 
 ## 1. 模块简介
 
-本目录存放 Lab1 前端代码，负责实现：
-
-- 注册页
-- 登录页
-- 任务列表页
-- 任务详情页
-- 任务创建页
-- 任务编辑页
-
-当前前端已接入：
-
-- 基于 Pinia 的登录状态管理
-- Axios 请求封装与统一错误处理
-- 路由守卫
-- 页面刷新后恢复登录态
-- 与后端 `/api/auth/*`、`/api/tasks/*` 接口的联调
-
----
+本目录存放 Lab1 前端代码，实现注册/登录、任务列表与详情、任务新建与编辑等页面，并与后端 `/api/auth/*`、`/api/tasks/*` 联调。
 
 ## 2. 技术栈
 
-- Vue 3
-- Vite
-- Vue Router
-- Pinia
-- Axios
-- Element Plus
-
----
+- Vue 3、Vite、Vue Router、Pinia、Axios、Element Plus
 
 ## 3. 目录结构
 
 ```text
 frontend/
-├─ src/
-│  ├─ api/          # 接口请求封装
-│  ├─ components/   # 公共组件
-│  ├─ constants/    # 常量
-│  ├─ router/       # 路由与导航守卫
-│  ├─ stores/       # Pinia 状态管理
-│  ├─ utils/        # 工具函数
-│  ├─ views/        # 页面组件
-│  ├─ App.vue
-│  └─ main.js
-├─ package.json
-├─ package-lock.json
-└─ vite.config.js
++- index.html
++- vite.config.js
++- package.json
++- src/
+   +- api/          # auth.js、task.js、request.js
+   +- constants/    # 任务状态、优先级等
+   +- router/
+   +- stores/       # auth、task
+   +- styles/       # theme.css（全局主题，在 main.js 引入）
+   +- utils/
+   +- views/        # Login、Register、Task* 等页面
+   +- App.vue
+   +- main.js
 ```
 
----
+说明：`theme.css` 为**全局 CSS**，不要使用 Vue 单文件组件中的 `:deep()`（构建后不会转换）。
 
-## 4. 环境要求
-
-- Node.js 18+
-- npm 9+
-
-建议直接使用 Node.js 20。
-
----
-
-## 5. 本地启动
+## 4. 命令
 
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev      # 默认 http://127.0.0.1:5173
+npm run build    # 输出到 dist/
 ```
 
-默认访问地址：
+## 5. 代理
 
-- `http://127.0.0.1:5173`
+见 `vite.config.js`：将 `/api` 代理到 `http://localhost:8081`（与后端默认端口一致；改端口时请同步修改后端 `server.port`）。
 
-如果 `5173` 已被占用，Vite 会自动切换到其他空闲端口，例如：
+## 6. 请求与状态
 
-- `http://127.0.0.1:5174`
+- `src/api/request.js`：HTTP 成功且 `code === 0` 时返回 **`res.data` 全文**（`{ code, message, data }`）；业务从 **`data`** 取列表、详情等。
+- `src/stores/auth.js`：token 存 `localStorage`；刷新页调用 `/api/auth/me`。
+- `src/router/index.js`：未登录访问 `/tasks*` 重定向 `/login`。
 
----
+## 7. 与文档对齐
 
-## 6. 构建命令
+- 接口路径、字段、错误码、任务列表 **keyword 与默认排序**：见仓库根目录 **`docs/api.md`**（尤其第 6.1 节）。
 
-```bash
-cd frontend
-npm run build
-```
+## 8. 其他
 
-构建产物输出到：
-
-- `frontend/dist/`
-
----
-
-## 7. 开发配置
-
-### 7.1 代理配置
-
-文件：
-
-- `frontend/vite.config.js`
-
-当前开发代理配置如下：
-
-- 前端本地端口：`5173`
-- `/api` 代理目标：`http://localhost:8081`
-
-这意味着前端代码里应继续使用相对路径，例如：
-
-- `/api/auth/login`
-- `/api/tasks`
-
-而不需要手写完整后端域名。
-
-### 7.2 登录态与鉴权
-
-相关文件：
-
-- `src/stores/auth.js`
-- `src/api/request.js`
-- `src/router/index.js`
-- `src/main.js`
-
-当前行为：
-
-- 登录成功后将 token 保存到 `localStorage`
-- 请求拦截器自动注入 `Authorization: Bearer <token>`
-- 响应拦截器统一处理后端错误响应
-- 页面刷新后会自动调用 `/api/auth/me` 恢复用户信息
-- 未登录访问 `/tasks*` 会被重定向到 `/login`
-
-### 7.3 任务模块数据流
-
-相关文件：
-
-- `src/api/task.js`
-- `src/stores/task.js`
-- `src/views/TaskListView.vue`
-- `src/views/TaskDetailView.vue`
-- `src/views/TaskEditView.vue`
-
-当前约定：
-
-- `src/api/request.js` 在成功时直接返回统一响应体 `res.data`
-- `task store` 按 `{ code, message, data }` 结构读取后端响应
-- 业务错误由请求层统一提示，页面只额外处理真正的网络错误
-
----
-
-## 8. 常见开发操作
-
-### 安装新依赖
-
-```bash
-cd frontend
-npm install <package-name>
-```
-
-### 检查生产构建是否通过
-
-```bash
-cd frontend
-npm run build
-```
-
-### 修改代理目标端口
-
-如需修改后端端口，请同步调整：
-
-- `frontend/vite.config.js`
-- 以及后端配置中的 `server.port`
-
----
-
-## 9. 当前注意事项
-
-- 当前使用 Element Plus 全量引入，实现简单，但打包体积相对较大
-- 若需优化体积，可后续改为按需引入
-- 若后端未启动，前端页面可打开，但登录、注册、任务接口将无法正常调用
-
+- 可定期执行 `npm audit`，必要时 `npm audit fix`。
+- Element Plus 当前为全量引入，打包体积较大；可按需改为按需引入。

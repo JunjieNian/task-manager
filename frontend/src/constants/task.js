@@ -25,7 +25,7 @@ export const STATUS_OPTIONS = [
 ]
 
 const STATUS_LABEL_MAP = { TODO: '待处理', IN_PROGRESS: '进行中', DONE: '已完成' }
-const STATUS_TAG_TYPE_MAP = { TODO: 'info', IN_PROGRESS: '', DONE: 'success' }
+const STATUS_TAG_TYPE_MAP = { TODO: 'info', IN_PROGRESS: 'primary', DONE: 'success' }
 
 /** 将状态枚举值转为中文标签 */
 export function statusLabel(val) { return STATUS_LABEL_MAP[val] || val }
