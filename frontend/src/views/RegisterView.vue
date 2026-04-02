@@ -1,7 +1,10 @@
 <template>
   <div class="register-container">
     <div class="register-card">
-      <h2>用户注册</h2>
+      <div class="auth-card__head">
+        <h2 class="auth-card__title">用户注册</h2>
+        <p class="auth-card__subtitle">创建账号后即可管理你的任务</p>
+      </div>
 
       <el-form :model="form" class="register-form">
         <el-form-item label="用户名">
@@ -78,19 +81,45 @@ const handleRegister = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f7fa;
+  padding: var(--space-4);
+  box-sizing: border-box;
 }
+
 .register-card {
-  width: 460px;
-  padding: 40px;
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 0 20px rgba(0, 0, 0, 0.08);
-  animation: scale-in 0.5s ease-out;
+  width: 100%;
+  max-width: 460px;
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(14px);
+  animation: scale-in 0.45s ease-out;
 }
+
+.auth-card__head {
+  margin-bottom: var(--space-3);
+}
+
+.auth-card__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.auth-card__subtitle {
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
 .register-form {
-  margin-top: 20px;
+  margin-top: var(--space-3);
 }
+
 .register-btn {
   width: 100%;
   height: 44px;
@@ -98,8 +127,9 @@ const handleRegister = async () => {
 
 .link {
   text-align: center;
-  margin-top: 10px;
-  color: #666;
+  margin-top: var(--space-3);
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 @keyframes scale-in {

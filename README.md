@@ -163,6 +163,11 @@ mvn spring-boot:run
 mvn test
 ```
 
+### 测试与依赖说明
+
+- **后端**：`mvn test` 包含单元测试与基于嵌入式 H2 的 `TaskSpecificationsIntegrationTest`（不依赖本机 MySQL）；任务列表的**关键字检索**与**默认排序**以后端实现及 `docs/api.md` 第 6.1 节为准。
+- **前端**：可定期执行 `npm audit`，若提示漏洞可尝试 `npm audit fix`（以不破坏构建为准）。
+
 ---
 
 ## 8. 文档入口
@@ -181,4 +186,5 @@ mvn test
 - 当前整合分支默认后端端口为 `8081`
 - 前端通过 `/api` 代理访问后端，无需在代码里写完整域名
 - 登录后前端会在本地存储 token，并在页面刷新后尝试恢复当前用户信息
+- 接口与字段约定以 `docs/api.md` 为准；库表设计以 `docs/database.md` 为准
 

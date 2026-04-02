@@ -203,6 +203,12 @@ cd backend
 mvn test
 ```
 
+测试说明：
+
+- 包含 `TaskServiceImplTest`、`TaskControllerWebTest`、`TaskSpecificationsTest` 等单元/切片测试。
+- `TaskSpecificationsIntegrationTest` 使用**嵌入式 H2**（`pom.xml` 中 `test` 范围的 `h2` 依赖），验证任务列表的**标题关键字（顺序子序列）**与**默认排序**；配置见 `src/test/resources/application-integrationtest.properties`（关闭执行主工程的 `schema.sql`，避免 MySQL 语句在 H2 上失败）。
+- 运行测试**不需要**本机 MySQL 已启动；运行应用仍需要 MySQL 与 `lab1` 库。
+
 ### 仅编译
 
 ```bash
