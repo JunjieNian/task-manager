@@ -30,6 +30,25 @@
       name: 'TaskEdit',
       component: () => import('@/views/TaskEditView.vue'),
       meta: { requiresAuth: true }
+    },
+    // --- Lab2 新增路由 ---
+    {
+      path: '/teams',
+      name: 'MyTeams',
+      component: () => import('@/views/MyTeamsView.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/teams/:id',
+      name: 'TeamSpace',
+      component: () => import('@/views/TeamSpaceView.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/my-tasks',
+      name: 'MyTask',
+      component: () => import('@/views/MyTaskView.vue'),
+      meta: { requiresAuth: true }
     }
   ]
 
