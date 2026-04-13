@@ -1,0 +1,84 @@
+package com.example.lab1.controller;
+
+import com.example.lab1.common.Result;
+import com.example.lab1.dto.TeamTaskRequest;
+import com.example.lab1.dto.TeamTaskVO;
+import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
+import com.example.lab1.security.CurrentUserIdProvider;
+import com.example.lab1.service.TeamTaskService;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 团队任务接口。
+ *
+ * <pre>
+ * GET    /api/teams/{teamId}/tasks                  — 任务列表（所有成员可读）
+ * GET    /api/teams/{teamId}/tasks/{taskId}         — 任务详情（所有成员可读）
+ * POST   /api/teams/{teamId}/tasks                  — 创建任务（Admin/Owner）
+ * PUT    /api/teams/{teamId}/tasks/{taskId}         — 完整更新任务（Admin/Owner）
+ * PATCH  /api/teams/{teamId}/tasks/{taskId}/status  — 仅更新状态（Member 更新自己负责的任务）
+ * DELETE /api/teams/{teamId}/tasks/{taskId}         — 删除任务（Admin/Owner）
+ * </pre>
+ *
+ * <p>注意：PATCH status 与 PUT 是两个独立入口，不合并处理。
+ */
+@RestController
+@RequestMapping("/api/teams/{teamId}/tasks")
+public class TeamTaskController {
+
+    private final TeamTaskService teamTaskService;
+    private final CurrentUserIdProvider currentUserIdProvider;
+
+    public TeamTaskController(TeamTaskService teamTaskService, CurrentUserIdProvider currentUserIdProvider) {
+        this.teamTaskService = teamTaskService;
+        this.currentUserIdProvider = currentUserIdProvider;
+    }
+
+    /** GET /api/teams/{teamId}/tasks */
+    @GetMapping
+    public Result<List<TeamTaskVO>> list(@PathVariable long teamId) {
+        throw new UnsupportedOperationException("TODO: Lab2");
+    }
+
+    /** GET /api/teams/{teamId}/tasks/{taskId} */
+    @GetMapping("/{taskId}")
+    public Result<TeamTaskVO> getById(@PathVariable long teamId, @PathVariable long taskId) {
+        throw new UnsupportedOperationException("TODO: Lab2");
+    }
+
+    /** POST /api/teams/{teamId}/tasks */
+    @PostMapping
+    public Result<Map<String, Long>> create(
+            @PathVariable long teamId,
+            @Valid @RequestBody TeamTaskRequest request) {
+        throw new UnsupportedOperationException("TODO: Lab2");
+    }
+
+    /** PUT /api/teams/{teamId}/tasks/{taskId} */
+    @PutMapping("/{taskId}")
+    public Result<Void> update(
+            @PathVariable long teamId,
+            @PathVariable long taskId,
+            @Valid @RequestBody TeamTaskRequest request) {
+        throw new UnsupportedOperationException("TODO: Lab2");
+    }
+
+    /** PATCH /api/teams/{teamId}/tasks/{taskId}/status */
+    @PatchMapping("/{taskId}/status")
+    public Result<Void> patchStatus(
+            @PathVariable long teamId,
+            @PathVariable long taskId,
+            @Valid @RequestBody UpdateTeamTaskStatusRequest request) {
+        throw new UnsupportedOperationException("TODO: Lab2");
+    }
+
+    /** DELETE /api/teams/{teamId}/tasks/{taskId} */
+    @DeleteMapping("/{taskId}")
+    public Result<Void> delete(@PathVariable long teamId, @PathVariable long taskId) {
+        throw new UnsupportedOperationException("TODO: Lab2");
+    }
+}
