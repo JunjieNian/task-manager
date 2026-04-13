@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -27,6 +28,7 @@ import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.TeamTaskService;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -38,7 +40,13 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * {@link TeamTaskController} Web 层契约与全局异常处理（不连真实数据库）。
+ *
+ * <p>阶段 F2（progress.md）：MockMvc 覆盖团队任务 GET 列表/详情、POST 创建、PUT 更新、PATCH 状态、DELETE 删除及
+ * 权限/校验/404 等失败路径，满足课程「至少一个 Controller 层测试」要求。
+ *
+ * <p>类级 {@code @Tag("F2")}；部分用例显式断言「每请求一次」解析当前用户并委托给 {@link TeamTaskService}。
  */
+@Tag("F2")
 @WebMvcTest(controllers = TeamTaskController.class)
 @AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandler.class)
@@ -643,6 +651,127 @@ class TeamTaskControllerWebTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND))
                 .andExpect(jsonPath("$.message").value("团队任务不存在"));
+    }
+
+    @Test
+    void list_resolvesCurrentUserOnceAndDelegatesToService() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(teamTaskService.listTasks(USER_ID, TEAM_ID)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/teams/{teamId}/tasks", TEAM_ID)).andExpect(status().isOk());
+
+        verify(currentUserIdProvider, times(1)).currentUserId();
+        verify(teamTaskService).listTasks(USER_ID, TEAM_ID);
+    }
+
+    @Test
+    void getById_resolvesCurrentUserOnceAndDelegatesToService() throws Exception {
+        long taskId = 77L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(teamTaskService.getTask(USER_ID, TEAM_ID, taskId)).thenReturn(sampleVo(taskId, "F2"));
+
+        mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)).andExpect(status().isOk());
+
+        verify(currentUserIdProvider, times(1)).currentUserId();
+        verify(teamTaskService).getTask(USER_ID, TEAM_ID, taskId);
+    }
+
+    @Test
+    void create_resolvesCurrentUserOnceAndDelegatesToService() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(teamTaskService.createTask(eq(USER_ID), eq(TEAM_ID), any(TeamTaskRequest.class)))
+                .thenReturn(9L);
+
+        String body =
+                """
+                {
+                  "title": "F2 委托",
+                  "description": null,
+                  "status": "TODO",
+                  "priority": "MEDIUM",
+                  "dueAt": "2026-06-01T12:00:00",
+                  "assigneeId": null
+                }
+                """;
+
+        mockMvc.perform(
+                        post("/api/teams/{teamId}/tasks", TEAM_ID)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk());
+
+        verify(currentUserIdProvider, times(1)).currentUserId();
+        verify(teamTaskService).createTask(eq(USER_ID), eq(TEAM_ID), any(TeamTaskRequest.class));
+    }
+
+    @Test
+    void putUpdate_resolvesCurrentUserOnceAndDelegatesToService() throws Exception {
+        long taskId = 12L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        String body =
+                """
+                {
+                  "title": "PUT F2",
+                  "description": null,
+                  "status": "IN_PROGRESS",
+                  "priority": "HIGH",
+                  "dueAt": "2026-07-01T10:00:00",
+                  "assigneeId": null
+                }
+                """;
+
+        mockMvc.perform(
+                        put("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk());
+
+        verify(currentUserIdProvider, times(1)).currentUserId();
+        verify(teamTaskService).updateTask(eq(USER_ID), eq(TEAM_ID), eq(taskId), any(TeamTaskRequest.class));
+    }
+
+    @Test
+    void patchStatus_resolvesCurrentUserOnceAndDelegatesToService() throws Exception {
+        long taskId = 60L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doNothing()
+                .when(teamTaskService)
+                .patchStatus(
+                        eq(USER_ID),
+                        eq(TEAM_ID),
+                        eq(taskId),
+                        any(UpdateTeamTaskStatusRequest.class));
+
+        String body = """
+                {"status":"DONE"}
+                """;
+
+        mockMvc.perform(
+                        patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk());
+
+        verify(currentUserIdProvider, times(1)).currentUserId();
+        verify(teamTaskService)
+                .patchStatus(
+                        eq(USER_ID),
+                        eq(TEAM_ID),
+                        eq(taskId),
+                        any(UpdateTeamTaskStatusRequest.class));
+    }
+
+    @Test
+    void delete_resolvesCurrentUserOnceAndDelegatesToService() throws Exception {
+        long taskId = 8L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        mockMvc.perform(delete("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
+                .andExpect(status().isOk());
+
+        verify(currentUserIdProvider, times(1)).currentUserId();
+        verify(teamTaskService).deleteTask(USER_ID, TEAM_ID, taskId);
     }
 
     private static TeamTaskVO sampleVo(long id, String title) {

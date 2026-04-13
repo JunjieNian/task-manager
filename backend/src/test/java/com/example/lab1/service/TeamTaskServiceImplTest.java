@@ -31,6 +31,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -38,7 +39,19 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/** {@link TeamTaskServiceImpl} 单元测试（Mock 仓储与权限，不连库）。 */
+/**
+ * {@link TeamTaskServiceImpl} 单元测试（Mock 仓储与权限，不连库）。
+ *
+ * <p>阶段 F1（progress.md）：覆盖以下场景（方法名即意图）：
+ *
+ * <ul>
+ *   <li>权限：非成员 {@code NOT_TEAM_MEMBER}（list/get）；非 Admin 写操作 {@code REQUIRE_ADMIN}（create/update/delete）；
+ *       非负责人 PATCH {@code NOT_TASK_ASSIGNEE}</li>
+ *   <li>任务不存在 {@code TEAM_TASK_NOT_FOUND}：get / update / delete / patch（及 assignee 校验先于仓储时）</li>
+ *   <li>assignee 非团队成员 {@code ASSIGNEE_NOT_TEAM_MEMBER}：create / update</li>
+ *   <li>补充（F 阶段）：Owner 写权限等价于 Admin；清空指派时不查成员表；负责人用户行缺失时展示名为 null</li>
+ * </ul>
+ */
 @ExtendWith(MockitoExtension.class)
 class TeamTaskServiceImplTest {
 
@@ -557,9 +570,94 @@ class TeamTaskServiceImplTest {
         assertEquals(due, task.getDueAt());
     }
 
+    /** F1：{@code requireAdmin} 对 Owner 放行（与 {@link com.example.lab1.service.impl.TeamPermissionServiceImpl} 一致）。 */
+    @Test
+    @Tag("F1")
+    void createTask_ownerRole_persistsAndReturnsId() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(ownerMember());
+        when(teamTaskRepository.save(any(TeamTask.class)))
+                .thenAnswer(
+                        inv -> {
+                            TeamTask t = inv.getArgument(0);
+                            t.setId(301L);
+                            return t;
+                        });
+
+        long id = teamTaskService.createTask(USER_ID, TEAM_ID, sampleRequest(null));
+
+        assertEquals(301L, id);
+        verify(teamTaskRepository).save(any(TeamTask.class));
+        verify(teamMemberRepository, never()).findByTeamIdAndUserId(anyLong(), anyLong());
+    }
+
+    /** F1：更新为「不指派」时 assigneeId 置空且不触发成员表校验。 */
+    @Test
+    @Tag("F1")
+    void updateTask_clearAssigneeToNull_skipsTeamMemberLookup() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        TeamTask existing = sampleTask(TASK_ID, "旧");
+        existing.setAssigneeId(5L);
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+        when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TeamTaskRequest req = sampleRequest(null);
+        req.setTitle("新标题");
+
+        teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+        assertNull(existing.getAssigneeId());
+        verify(teamMemberRepository, never()).findByTeamIdAndUserId(anyLong(), anyLong());
+        verify(teamTaskRepository).save(existing);
+    }
+
+    /** F1：负责人 id 在 user 表无记录时 assigneeName 为 null，creatorName 仍可解析。 */
+    @Test
+    @Tag("F1")
+    void getTask_assigneeUserRowMissing_assigneeNameNull() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        TeamTask task = sampleTask(TASK_ID, "部分用户缺失");
+        task.setAssigneeId(77L);
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+
+        User creator = new User();
+        creator.setId(USER_ID);
+        creator.setUsername("creator");
+        when(userRepository.findAllById(any())).thenReturn(List.of(creator));
+
+        TeamTaskVO vo = teamTaskService.getTask(USER_ID, TEAM_ID, TASK_ID);
+
+        assertEquals("creator", vo.getCreatorName());
+        assertNull(vo.getAssigneeName());
+    }
+
+    /** F1：更新时 assignee 合法但任务不存在 → 仅 {@code TEAM_TASK_NOT_FOUND}，且不保存。 */
+    @Test
+    @Tag("F1")
+    void updateTask_assigneeValidButTaskNotFound_throwsNotFound() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 5L)).thenReturn(Optional.of(new TeamMember()));
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+        TeamTaskRequest req = sampleRequest(5L);
+
+        BusinessException ex =
+                assertThrows(
+                        BusinessException.class,
+                        () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req));
+
+        assertEquals(ErrorCode.TEAM_TASK_NOT_FOUND, ex.getCode());
+        verify(teamTaskRepository, never()).save(any(TeamTask.class));
+    }
+
     private static TeamMember adminMember() {
         TeamMember m = new TeamMember();
         m.setRole(TeamRole.ADMIN);
+        return m;
+    }
+
+    private static TeamMember ownerMember() {
+        TeamMember m = new TeamMember();
+        m.setRole(TeamRole.OWNER);
         return m;
     }
 
