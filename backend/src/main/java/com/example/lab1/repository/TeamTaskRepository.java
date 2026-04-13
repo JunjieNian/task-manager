@@ -19,6 +19,11 @@ public interface TeamTaskRepository extends JpaRepository<TeamTask, Long> {
     List<TeamTask> findByTeamId(Long teamId);
 
     /**
+     * 查询指定团队下的全部任务，按截止时间升序、主键升序（稳定排序，便于与前端约定一致）。
+     */
+    List<TeamTask> findByTeamIdOrderByDueAtAscIdAsc(Long teamId);
+
+    /**
      * 按任务主键与团队主键联合查询，操作前用于归属校验，防止跨团队越权。
      */
     Optional<TeamTask> findByIdAndTeamId(Long id, Long teamId);

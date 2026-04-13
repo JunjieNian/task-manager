@@ -1,10 +1,12 @@
 package com.example.lab1.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -20,12 +22,15 @@ import com.example.lab1.exception.BusinessException;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
+import com.example.lab1.entity.User;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamTaskRepository;
+import com.example.lab1.repository.UserRepository;
 import com.example.lab1.service.impl.TeamTaskServiceImpl;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -48,6 +53,9 @@ class TeamTaskServiceImplTest {
     private TeamMemberRepository teamMemberRepository;
 
     @Mock
+    private UserRepository userRepository;
+
+    @Mock
     private TeamPermissionService teamPermissionService;
 
     @InjectMocks
@@ -61,7 +69,8 @@ class TeamTaskServiceImplTest {
 
         TeamTask t1 = sampleTask(1L, "A");
         TeamTask t2 = sampleTask(2L, "B");
-        when(teamTaskRepository.findByTeamId(TEAM_ID)).thenReturn(List.of(t1, t2));
+        when(teamTaskRepository.findByTeamIdOrderByDueAtAscIdAsc(TEAM_ID)).thenReturn(List.of(t1, t2));
+        when(userRepository.findAllById(any())).thenReturn(List.of());
 
         List<TeamTaskVO> list = teamTaskService.listTasks(USER_ID, TEAM_ID);
 
@@ -69,17 +78,18 @@ class TeamTaskServiceImplTest {
         assertEquals("A", list.get(0).getTitle());
         assertEquals("B", list.get(1).getTitle());
         verify(teamPermissionService).requireMembership(TEAM_ID, USER_ID);
-        verify(teamTaskRepository).findByTeamId(TEAM_ID);
+        verify(teamTaskRepository).findByTeamIdOrderByDueAtAscIdAsc(TEAM_ID);
     }
 
     @Test
     void listTasks_noTasks_returnsEmptyList() {
         when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
-        when(teamTaskRepository.findByTeamId(TEAM_ID)).thenReturn(List.of());
+        when(teamTaskRepository.findByTeamIdOrderByDueAtAscIdAsc(TEAM_ID)).thenReturn(List.of());
 
         List<TeamTaskVO> list = teamTaskService.listTasks(USER_ID, TEAM_ID);
 
         assertTrue(list.isEmpty());
+        verify(userRepository, never()).findAllById(any());
     }
 
     @Test
@@ -91,7 +101,67 @@ class TeamTaskServiceImplTest {
                 BusinessException.class,
                 () -> teamTaskService.listTasks(USER_ID, TEAM_ID));
 
-        verify(teamTaskRepository, never()).findByTeamId(anyLong());
+        verify(teamTaskRepository, never()).findByTeamIdOrderByDueAtAscIdAsc(anyLong());
+    }
+
+    @Test
+    void listTasks_resolvesCreatorAndAssigneeUsernames() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        TeamTask t1 = sampleTask(1L, "A");
+        t1.setCreatorId(10L);
+        t1.setAssigneeId(20L);
+        when(teamTaskRepository.findByTeamIdOrderByDueAtAscIdAsc(TEAM_ID)).thenReturn(List.of(t1));
+
+        User alice = new User();
+        alice.setId(10L);
+        alice.setUsername("alice");
+        User bob = new User();
+        bob.setId(20L);
+        bob.setUsername("bob");
+        when(userRepository.findAllById(any())).thenReturn(List.of(alice, bob));
+
+        List<TeamTaskVO> list = teamTaskService.listTasks(USER_ID, TEAM_ID);
+
+        assertEquals("alice", list.get(0).getCreatorName());
+        assertEquals("bob", list.get(0).getAssigneeName());
+    }
+
+    /** E2：多条任务共用同一创建人时，用户 ID 去重后只查一次库。 */
+    @Test
+    void listTasks_deduplicatesUserIdsBeforeBatchLoad() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        TeamTask t1 = sampleTask(1L, "A");
+        TeamTask t2 = sampleTask(2L, "B");
+        long sharedCreator = 10L;
+        t1.setCreatorId(sharedCreator);
+        t2.setCreatorId(sharedCreator);
+        when(teamTaskRepository.findByTeamIdOrderByDueAtAscIdAsc(TEAM_ID)).thenReturn(List.of(t1, t2));
+
+        User alice = new User();
+        alice.setId(sharedCreator);
+        alice.setUsername("alice");
+        when(userRepository.findAllById(argThat(ids -> ids instanceof Set && ((Set<?>) ids).size() == 1)))
+                .thenReturn(List.of(alice));
+
+        List<TeamTaskVO> list = teamTaskService.listTasks(USER_ID, TEAM_ID);
+
+        assertEquals("alice", list.get(0).getCreatorName());
+        assertEquals("alice", list.get(1).getCreatorName());
+    }
+
+    /** E2：用户表无对应记录时展示名为 null（防御性，不抛 NPE）。 */
+    @Test
+    void listTasks_missingUserRow_leavesNamesNull() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        TeamTask t1 = sampleTask(1L, "A");
+        t1.setCreatorId(999L);
+        when(teamTaskRepository.findByTeamIdOrderByDueAtAscIdAsc(TEAM_ID)).thenReturn(List.of(t1));
+        when(userRepository.findAllById(any())).thenReturn(List.of());
+
+        List<TeamTaskVO> list = teamTaskService.listTasks(USER_ID, TEAM_ID);
+
+        assertNull(list.get(0).getCreatorName());
+        assertNull(list.get(0).getAssigneeName());
     }
 
     @Test
@@ -100,11 +170,36 @@ class TeamTaskServiceImplTest {
         TeamTask task = sampleTask(TASK_ID, "详情");
         when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
 
+        User u = new User();
+        u.setId(USER_ID);
+        u.setUsername("self");
+        when(userRepository.findAllById(any())).thenReturn(List.of(u));
+
         TeamTaskVO vo = teamTaskService.getTask(USER_ID, TEAM_ID, TASK_ID);
 
         assertEquals(TASK_ID, vo.getId());
         assertEquals("详情", vo.getTitle());
+        assertEquals("self", vo.getCreatorName());
         verify(teamTaskRepository).findByIdAndTeamId(TASK_ID, TEAM_ID);
+    }
+
+    /** E2：未指派负责人时 assigneeName 保持 null，且不向用户名映射查询 assignee。 */
+    @Test
+    void getTask_unassigned_assigneeNameNull() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        TeamTask task = sampleTask(TASK_ID, "无指派");
+        task.setAssigneeId(null);
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+
+        User creator = new User();
+        creator.setId(USER_ID);
+        creator.setUsername("creator_only");
+        when(userRepository.findAllById(any())).thenReturn(List.of(creator));
+
+        TeamTaskVO vo = teamTaskService.getTask(USER_ID, TEAM_ID, TASK_ID);
+
+        assertNull(vo.getAssigneeName());
+        assertEquals("creator_only", vo.getCreatorName());
     }
 
     @Test

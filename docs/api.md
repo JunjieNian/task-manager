@@ -114,6 +114,8 @@ Authorization: Bearer <token>
 | 409 | 资源冲突 |
 | 500 | 服务器内部错误 |
 
+**业务异常（`BusinessException`）**：除响应体中的 `code` 外，服务端对业务失败会设置**与语义一致的 HTTP 状态码**（由 `BusinessExceptionHttpStatusMapper` 映射），例如：`40000`→400、`40400` / `60402`→404、`60301` / `60302` / `60304`→403、`60403`→400、`60901`→409。成功时仍为 **200**，响应体仍为 §2.5 的 `Result` 结构。
+
 ---
 
 ## 3. 业务错误码约定
@@ -792,11 +794,45 @@ Authorization: Bearer <token>
 
 ---
 
-## 6.6 团队任务：创建、完整更新、删除（Lab2，Admin/Owner）
+## 6.6 团队任务（Lab2）
 
-以下接口路径前缀均为 `/api/teams/{teamId}/tasks`，需登录；**写操作**需当前用户在该团队为 **Admin 或 Owner**（否则 `code = 60302`）。
+路径前缀均为 `/api/teams/{teamId}/tasks`，需登录。
 
-### 6.6.1 创建团队任务
+### 6.6.1 列表与详情
+
+#### 团队任务列表
+
+- 方法：`GET`
+- 路径：`/api/teams/{teamId}/tasks`
+- 是否需要认证：是
+- **排序**：结果按 **`dueAt` 升序**，同截止时间再按 **`id` 升序**（稳定顺序）。
+- 须为团队成员，否则 `code = 60301`。
+
+成功时 `data` 为 `TeamTaskVO` 数组（`message` 可为 `"success"`）。
+
+#### 团队任务详情
+
+- 方法：`GET`
+- 路径：`/api/teams/{teamId}/tasks/{taskId}`
+- 是否需要认证：是
+- 任务不存在或不属于该团队时 `code = 60402`；非团队成员 `code = 60301`。
+
+#### `TeamTaskVO` 展示名字段（列表与详情均返回）
+
+为减少前端再查用户表，响应中包含：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| creatorName | string \| null | 创建人用户名 |
+| assigneeName | string \| null | 负责人用户名；未指派时为 `null` |
+
+其余字段与任务实体一致（含 `creatorId`、`assigneeId` 等）。
+
+---
+
+**写操作**（创建、完整更新、删除）需当前用户在该团队为 **Admin 或 Owner**（否则 `code = 60302`）。
+
+### 6.6.2 创建团队任务
 
 - 方法：`POST`
 - 路径：`/api/teams/{teamId}/tasks`
@@ -825,13 +861,13 @@ Authorization: Bearer <token>
 }
 ```
 
-### 6.6.2 完整更新团队任务
+### 6.6.3 完整更新团队任务
 
 - 方法：`PUT`
 - 路径：`/api/teams/{teamId}/tasks/{taskId}`
 - 是否需要认证：是
 
-请求体同 6.6.1。为**全量覆盖**：`assigneeId` 可为 `null` 以取消指派。任务不存在或不在该团队下时 `code = 60402`。
+请求体同 6.6.2（创建团队任务）。为**全量覆盖**：`assigneeId` 可为 `null` 以取消指派。任务不存在或不在该团队下时 `code = 60402`。
 
 ### 成功响应
 
@@ -843,7 +879,7 @@ Authorization: Bearer <token>
 }
 ```
 
-### 6.6.3 删除团队任务
+### 6.6.4 删除团队任务
 
 - 方法：`DELETE`
 - 路径：`/api/teams/{teamId}/tasks/{taskId}`
@@ -861,13 +897,13 @@ Authorization: Bearer <token>
 }
 ```
 
-### 6.6.4 仅更新任务状态（Member，且须为任务负责人）
+### 6.6.5 仅更新任务状态（Member，且须为任务负责人）
 
 - 方法：`PATCH`
 - 路径：`/api/teams/{teamId}/tasks/{taskId}/status`
 - 是否需要认证：是
 
-与 **6.6.2 `PUT` 完整更新** 为**两个独立入口**：本接口**只接受 `status`**，不得用于修改标题、描述、优先级、截止时间、负责人等字段（那些仅能通过 Admin/Owner 的 `PUT` 修改）。
+与 **6.6.3 `PUT` 完整更新** 为**两个独立入口**：本接口**只接受 `status`**，不得用于修改标题、描述、优先级、截止时间、负责人等字段（那些仅能通过 Admin/Owner 的 `PUT` 修改）。
 
 ### 请求体（`UpdateTeamTaskStatusRequest`）
 

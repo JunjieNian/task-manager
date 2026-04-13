@@ -1,6 +1,7 @@
 package com.example.lab1.controller;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
@@ -73,6 +74,21 @@ class TeamTaskControllerWebTest {
         verify(teamTaskService).listTasks(USER_ID, TEAM_ID);
     }
 
+    /** E2：列表 JSON 包含 creatorName / assigneeName（由 Service 填充）。 */
+    @Test
+    void listReturnsCreatorAndAssigneeNamesInPayload() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        TeamTaskVO vo = sampleVo(1L, "展示名任务");
+        vo.setCreatorName("alice");
+        vo.setAssigneeName("bob");
+        when(teamTaskService.listTasks(USER_ID, TEAM_ID)).thenReturn(List.of(vo));
+
+        mockMvc.perform(get("/api/teams/{teamId}/tasks", TEAM_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].creatorName").value("alice"))
+                .andExpect(jsonPath("$.data[0].assigneeName").value("bob"));
+    }
+
     @Test
     void listEmpty_returnsEmptyArray() throws Exception {
         when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
@@ -92,7 +108,7 @@ class TeamTaskControllerWebTest {
                 .thenThrow(new BusinessException(ErrorCode.NOT_TEAM_MEMBER, "您不是该团队成员"));
 
         mockMvc.perform(get("/api/teams/{teamId}/tasks", TEAM_ID))
-                .andExpect(status().isOk())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCode.NOT_TEAM_MEMBER))
                 .andExpect(jsonPath("$.message").value("您不是该团队成员"));
     }
@@ -113,6 +129,22 @@ class TeamTaskControllerWebTest {
         verify(teamTaskService).getTask(USER_ID, TEAM_ID, taskId);
     }
 
+    /** E2：详情 JSON 含展示名字段；未指派时 assigneeName 可为 null。 */
+    @Test
+    void getByIdReturnsDisplayNames() throws Exception {
+        long taskId = 50L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        TeamTaskVO vo = sampleVo(taskId, "详情任务");
+        vo.setCreatorName("carol");
+        vo.setAssigneeName(null);
+        when(teamTaskService.getTask(USER_ID, TEAM_ID, taskId)).thenReturn(vo);
+
+        mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.creatorName").value("carol"))
+                .andExpect(jsonPath("$.data.assigneeName").value(nullValue()));
+    }
+
     @Test
     void getByIdNotFound_returns60402() throws Exception {
         long taskId = 99L;
@@ -121,7 +153,7 @@ class TeamTaskControllerWebTest {
                 .thenThrow(new BusinessException(ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
 
         mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
-                .andExpect(status().isOk())
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND))
                 .andExpect(jsonPath("$.message").value("团队任务不存在"));
     }
@@ -134,7 +166,7 @@ class TeamTaskControllerWebTest {
                 .thenThrow(new BusinessException(ErrorCode.NOT_TEAM_MEMBER, "您不是该团队成员"));
 
         mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
-                .andExpect(status().isOk())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCode.NOT_TEAM_MEMBER))
                 .andExpect(jsonPath("$.message").value("您不是该团队成员"));
     }
@@ -189,7 +221,7 @@ class TeamTaskControllerWebTest {
                         post("/api/teams/{teamId}/tasks", TEAM_ID)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCode.REQUIRE_ADMIN));
     }
 
@@ -216,7 +248,7 @@ class TeamTaskControllerWebTest {
                         post("/api/teams/{teamId}/tasks", TEAM_ID)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER))
                 .andExpect(jsonPath("$.message").value("指派对象不是该团队成员"));
     }
@@ -239,7 +271,7 @@ class TeamTaskControllerWebTest {
                         post("/api/teams/{teamId}/tasks", TEAM_ID)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
                 .andExpect(jsonPath("$.message").value("参数校验失败"))
                 .andExpect(jsonPath("$.data.title").isNotEmpty());
@@ -263,7 +295,7 @@ class TeamTaskControllerWebTest {
                         post("/api/teams/{teamId}/tasks", TEAM_ID)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
                 .andExpect(jsonPath("$.message").value("参数格式不正确"));
     }
@@ -320,7 +352,7 @@ class TeamTaskControllerWebTest {
                         put("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCode.REQUIRE_ADMIN));
     }
 
@@ -348,7 +380,7 @@ class TeamTaskControllerWebTest {
                         put("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND))
                 .andExpect(jsonPath("$.message").value("团队任务不存在"));
     }
@@ -377,7 +409,7 @@ class TeamTaskControllerWebTest {
                         put("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER));
     }
 
@@ -433,7 +465,7 @@ class TeamTaskControllerWebTest {
                         patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCode.NOT_TEAM_MEMBER))
                 .andExpect(jsonPath("$.message").value("您不是该团队成员"));
     }
@@ -458,7 +490,7 @@ class TeamTaskControllerWebTest {
                         patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCode.NOT_TASK_ASSIGNEE))
                 .andExpect(jsonPath("$.message").value("只能更新分配给自己的任务状态"));
     }
@@ -483,7 +515,7 @@ class TeamTaskControllerWebTest {
                         patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND))
                 .andExpect(jsonPath("$.message").value("团队任务不存在"));
     }
@@ -501,7 +533,7 @@ class TeamTaskControllerWebTest {
                         patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
                 .andExpect(jsonPath("$.message").value("参数校验失败"))
                 .andExpect(jsonPath("$.data.status").isNotEmpty());
@@ -521,7 +553,7 @@ class TeamTaskControllerWebTest {
                         patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
                 .andExpect(jsonPath("$.message").value("参数格式不正确"));
     }
@@ -535,7 +567,7 @@ class TeamTaskControllerWebTest {
                         patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{not json"))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
                 .andExpect(jsonPath("$.message").value("参数格式不正确"));
     }
@@ -595,7 +627,7 @@ class TeamTaskControllerWebTest {
                 .deleteTask(USER_ID, TEAM_ID, taskId);
 
         mockMvc.perform(delete("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
-                .andExpect(status().isOk())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCode.REQUIRE_ADMIN));
     }
 
@@ -608,7 +640,7 @@ class TeamTaskControllerWebTest {
                 .deleteTask(USER_ID, TEAM_ID, taskId);
 
         mockMvc.perform(delete("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
-                .andExpect(status().isOk())
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND))
                 .andExpect(jsonPath("$.message").value("团队任务不存在"));
     }

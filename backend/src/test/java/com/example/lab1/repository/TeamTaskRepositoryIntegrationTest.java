@@ -54,6 +54,37 @@ class TeamTaskRepositoryIntegrationTest {
         assertThat(teamTaskRepository.findByTeamId(999L)).isEmpty();
     }
 
+    @Test
+    void findByTeamIdOrderByDueAtAscIdAsc_sortsByDueDateThenId() {
+        long teamId = 1L;
+        persistTaskWithDue(teamId, "晚", LocalDateTime.of(2026, 12, 1, 12, 0));
+        persistTaskWithDue(teamId, "早", LocalDateTime.of(2026, 1, 1, 12, 0));
+        persistTaskWithDue(teamId, "中", LocalDateTime.of(2026, 6, 1, 12, 0));
+
+        List<TeamTask> sorted = teamTaskRepository.findByTeamIdOrderByDueAtAscIdAsc(teamId);
+
+        assertThat(sorted).extracting(TeamTask::getTitle).containsExactly("早", "中", "晚");
+    }
+
+    /**
+     * E1：截止时间相同时按主键升序，保证稳定排序（与 api.md 约定一致）。
+     */
+    @Test
+    void findByTeamIdOrderByDueAtAscIdAsc_sameDueAt_sortsByIdAscending() {
+        long teamId = 42L;
+        LocalDateTime sameDue = LocalDateTime.of(2026, 8, 1, 9, 0);
+        TeamTask firstInserted = persistTaskWithDue(teamId, "先插入", sameDue);
+        TeamTask secondInserted = persistTaskWithDue(teamId, "后插入", sameDue);
+
+        List<TeamTask> sorted = teamTaskRepository.findByTeamIdOrderByDueAtAscIdAsc(teamId);
+
+        assertThat(sorted).hasSize(2);
+        assertThat(firstInserted.getId()).isLessThan(secondInserted.getId());
+        assertThat(sorted.get(0).getId()).isEqualTo(firstInserted.getId());
+        assertThat(sorted.get(1).getId()).isEqualTo(secondInserted.getId());
+        assertThat(sorted).extracting(TeamTask::getTitle).containsExactly("先插入", "后插入");
+    }
+
     private TeamTask persistTask(long teamId, String title) {
         TeamTask t = new TeamTask();
         t.setTeamId(teamId);
@@ -64,6 +95,19 @@ class TeamTaskRepositoryIntegrationTest {
         t.setStatus(TeamTask.Status.TODO);
         t.setPriority(TeamTask.Priority.MEDIUM);
         t.setDueAt(DUE);
+        return teamTaskRepository.save(t);
+    }
+
+    private TeamTask persistTaskWithDue(long teamId, String title, LocalDateTime dueAt) {
+        TeamTask t = new TeamTask();
+        t.setTeamId(teamId);
+        t.setCreatorId(CREATOR_ID);
+        t.setAssigneeId(null);
+        t.setTitle(title);
+        t.setDescription(null);
+        t.setStatus(TeamTask.Status.TODO);
+        t.setPriority(TeamTask.Priority.MEDIUM);
+        t.setDueAt(dueAt);
         return teamTaskRepository.save(t);
     }
 }

@@ -75,7 +75,7 @@ class TaskControllerWebTest {
                 .thenThrow(new BusinessException(ErrorCode.PARAM_ERROR, "页码须从 1 开始"));
 
         mockMvc.perform(get("/api/tasks").param("page", "0").param("pageSize", "10"))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40000))
                 .andExpect(jsonPath("$.message").value("页码须从 1 开始"));
     }
@@ -99,7 +99,7 @@ class TaskControllerWebTest {
                 .thenThrow(new BusinessException(ErrorCode.NOT_FOUND, "任务不存在"));
 
         mockMvc.perform(get("/api/tasks/99"))
-                .andExpect(status().isOk())
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(40400))
                 .andExpect(jsonPath("$.message").value("任务不存在"))
                 .andExpect(jsonPath("$.data").value(nullValue()));
@@ -141,7 +141,7 @@ class TaskControllerWebTest {
                 """;
 
         mockMvc.perform(post("/api/tasks").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40000))
                 .andExpect(jsonPath("$.message").value("参数校验失败"))
                 .andExpect(jsonPath("$.data.title").exists());
@@ -186,7 +186,7 @@ class TaskControllerWebTest {
         mockMvc.perform(post("/api/tasks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{not json"))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40000))
                 .andExpect(jsonPath("$.message").value("参数格式不正确"));
     }
