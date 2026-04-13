@@ -21,7 +21,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.Serializable;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -45,12 +47,11 @@ public class AuthController {
      * POST /api/auth/register
      */
     @PostMapping("/register")
-    public Result<Map<String, Object>> register(@Valid @RequestBody RegisterRequest request) {
+    public Result<LinkedHashMap<String, Object>> register(@Valid @RequestBody RegisterRequest request) {
         UserVO user = authService.register(request);
-        Map<String, Object> data = Map.of(
-            "userId", user.getId(),
-            "username", user.getUsername()
-        );
+        LinkedHashMap<String, Object> data = new LinkedHashMap<>();
+        data.put("userId", user.getId());
+        data.put("username", user.getUsername());
         return Result.success("注册成功", data);
     }
 
@@ -77,11 +78,11 @@ public class AuthController {
      * POST /api/auth/logout
      */
     @PostMapping("/logout")
-    public ResponseEntity<Result<Void>> logout(HttpServletRequest httpRequest) {
+    public ResponseEntity<Result<Serializable>> logout(HttpServletRequest httpRequest) {
         ResponseCookie clear = clearAccessTokenCookie(httpRequest);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, clear.toString())
-                .body(Result.success("已退出登录", null));
+                .body(Result.successWithoutData("已退出登录"));
     }
 
     /**

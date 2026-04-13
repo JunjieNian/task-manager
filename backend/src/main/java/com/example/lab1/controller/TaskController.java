@@ -20,7 +20,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Map;
+import java.io.Serializable;
+import java.util.LinkedHashMap;
 
 /**
  * 个人任务 REST 接口，与 api.md §6 一致。
@@ -66,29 +67,31 @@ public class TaskController {
      * api.md §6.3 创建任务。
      */
     @PostMapping
-    public Result<Map<String, Long>> create(@Valid @RequestBody TaskRequest request) {
+    public Result<LinkedHashMap<String, Long>> create(@Valid @RequestBody TaskRequest request) {
         long userId = currentUserIdProvider.currentUserId();
         long newId = taskService.createTask(userId, request);
-        return Result.success("创建成功", Map.of("id", newId));
+        LinkedHashMap<String, Long> data = new LinkedHashMap<>();
+        data.put("id", newId);
+        return Result.success("创建成功", data);
     }
 
     /**
      * api.md §6.4 更新任务。
      */
     @PutMapping("/{id}")
-    public Result<Void> update(@PathVariable long id, @Valid @RequestBody TaskRequest request) {
+    public Result<Serializable> update(@PathVariable long id, @Valid @RequestBody TaskRequest request) {
         long userId = currentUserIdProvider.currentUserId();
         taskService.updateTask(userId, id, request);
-        return Result.success("更新成功", null);
+        return Result.successWithoutData("更新成功");
     }
 
     /**
      * api.md §6.5 删除任务。
      */
     @DeleteMapping("/{id}")
-    public Result<Void> delete(@PathVariable long id) {
+    public Result<Serializable> delete(@PathVariable long id) {
         long userId = currentUserIdProvider.currentUserId();
         taskService.deleteTask(userId, id);
-        return Result.success("删除成功", null);
+        return Result.successWithoutData("删除成功");
     }
 }

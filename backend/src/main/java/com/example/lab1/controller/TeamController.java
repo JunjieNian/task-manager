@@ -13,8 +13,9 @@ import jakarta.validation.Valid;
 
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-import java.util.Map;
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 
 /**
  * 团队与成员管理接口。
@@ -42,13 +43,13 @@ public class TeamController {
 
     /** GET /api/teams */
     @GetMapping
-    public Result<List<TeamVO>> list() {
+    public Result<ArrayList<TeamVO>> list() {
         throw new UnsupportedOperationException("TODO: Lab2");
     }
 
     /** POST /api/teams */
     @PostMapping
-    public Result<Map<String, Long>> create(@Valid @RequestBody TeamCreateRequest request) {
+    public Result<LinkedHashMap<String, Long>> create(@Valid @RequestBody TeamCreateRequest request) {
         throw new UnsupportedOperationException("TODO: Lab2");
     }
 
@@ -60,13 +61,13 @@ public class TeamController {
 
     /** GET /api/teams/{teamId}/members */
     @GetMapping("/{teamId}/members")
-    public Result<List<TeamMemberVO>> listMembers(@PathVariable long teamId) {
+    public Result<ArrayList<TeamMemberVO>> listMembers(@PathVariable long teamId) {
         throw new UnsupportedOperationException("TODO: Lab2");
     }
 
     /** POST /api/teams/{teamId}/members */
     @PostMapping("/{teamId}/members")
-    public Result<Void> addMember(
+    public Result<Serializable> addMember(
             @PathVariable long teamId,
             @Valid @RequestBody AddTeamMemberRequest request) {
         throw new UnsupportedOperationException("TODO: Lab2");
@@ -74,7 +75,7 @@ public class TeamController {
 
     /** PUT /api/teams/{teamId}/members/{userId}/role */
     @PutMapping("/{teamId}/members/{userId}/role")
-    public Result<Void> updateMemberRole(
+    public Result<Serializable> updateMemberRole(
             @PathVariable long teamId,
             @PathVariable long userId,
             @Valid @RequestBody UpdateTeamMemberRoleRequest request) {

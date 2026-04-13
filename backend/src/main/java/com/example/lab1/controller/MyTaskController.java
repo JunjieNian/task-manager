@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import java.util.ArrayList;
 
 /**
  * 「我的任务」聚合接口。
@@ -34,11 +34,11 @@ public class MyTaskController {
     /**
      * 返回当前登录用户作为负责人（{@code assignee_id}）的全部团队任务，跨团队聚合。
      *
-     * @return 统一 {@link Result}，{@code data} 为 {@link MyTaskItemVO} 列表；无任务时为空数组
+     * @return 统一 {@link Result}，{@code data} 为 {@link MyTaskItemVO} 的 {@link java.util.ArrayList}；无任务时为空数组
      */
     @GetMapping
-    public Result<List<MyTaskItemVO>> list() {
+    public Result<ArrayList<MyTaskItemVO>> list() {
         long userId = currentUserIdProvider.currentUserId();
-        return Result.success(myTaskQueryService.listMyTasks(userId));
+        return Result.success(new ArrayList<>(myTaskQueryService.listMyTasks(userId)));
     }
 }
