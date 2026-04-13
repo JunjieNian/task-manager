@@ -18,6 +18,7 @@ import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.TeamTaskServiceImpl;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -30,6 +31,7 @@ class TeamTaskServiceImplTest {
 
     private static final long USER_ID = 1L;
     private static final long TEAM_ID = 100L;
+    private static final long TASK_ID = 50L;
 
     @Mock
     private TeamTaskRepository teamTaskRepository;
@@ -79,6 +81,45 @@ class TeamTaskServiceImplTest {
                 () -> teamTaskService.listTasks(USER_ID, TEAM_ID));
 
         verify(teamTaskRepository, never()).findByTeamId(anyLong());
+    }
+
+    @Test
+    void getTask_member_returnsVo() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        TeamTask task = sampleTask(TASK_ID, "详情");
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+
+        TeamTaskVO vo = teamTaskService.getTask(USER_ID, TEAM_ID, TASK_ID);
+
+        assertEquals(TASK_ID, vo.getId());
+        assertEquals("详情", vo.getTitle());
+        verify(teamTaskRepository).findByIdAndTeamId(TASK_ID, TEAM_ID);
+    }
+
+    @Test
+    void getTask_notFound_throwsTeamTaskNotFound() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+        BusinessException ex =
+                assertThrows(
+                        BusinessException.class,
+                        () -> teamTaskService.getTask(USER_ID, TEAM_ID, TASK_ID));
+
+        assertEquals(ErrorCode.TEAM_TASK_NOT_FOUND, ex.getCode());
+        assertEquals("团队任务不存在", ex.getMessage());
+    }
+
+    @Test
+    void getTask_notMember_doesNotQueryTask() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID))
+                .thenThrow(new BusinessException(ErrorCode.NOT_TEAM_MEMBER, "您不是该团队成员"));
+
+        assertThrows(
+                BusinessException.class,
+                () -> teamTaskService.getTask(USER_ID, TEAM_ID, TASK_ID));
+
+        verify(teamTaskRepository, never()).findByIdAndTeamId(anyLong(), anyLong());
     }
 
     private static TeamTask sampleTask(long id, String title) {

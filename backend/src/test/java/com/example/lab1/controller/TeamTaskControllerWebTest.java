@@ -86,6 +86,48 @@ class TeamTaskControllerWebTest {
                 .andExpect(jsonPath("$.message").value("您不是该团队成员"));
     }
 
+    @Test
+    void getByIdReturnsTeamTaskVo() throws Exception {
+        long taskId = 50L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        TeamTaskVO vo = sampleVo(taskId, "详情任务");
+        when(teamTaskService.getTask(USER_ID, TEAM_ID, taskId)).thenReturn(vo);
+
+        mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.id").value(taskId))
+                .andExpect(jsonPath("$.data.title").value("详情任务"));
+
+        verify(teamTaskService).getTask(USER_ID, TEAM_ID, taskId);
+    }
+
+    @Test
+    void getByIdNotFound_returns60402() throws Exception {
+        long taskId = 99L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(teamTaskService.getTask(USER_ID, TEAM_ID, taskId))
+                .thenThrow(new BusinessException(ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
+
+        mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND))
+                .andExpect(jsonPath("$.message").value("团队任务不存在"));
+    }
+
+    @Test
+    void getByIdNotTeamMember_returns60301() throws Exception {
+        long taskId = 50L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(teamTaskService.getTask(USER_ID, TEAM_ID, taskId))
+                .thenThrow(new BusinessException(ErrorCode.NOT_TEAM_MEMBER, "您不是该团队成员"));
+
+        mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.NOT_TEAM_MEMBER))
+                .andExpect(jsonPath("$.message").value("您不是该团队成员"));
+    }
+
     private static TeamTaskVO sampleVo(long id, String title) {
         return TeamTaskVO.fromEntity(sampleTaskEntity(id, title));
     }

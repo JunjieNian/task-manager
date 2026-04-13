@@ -1,9 +1,11 @@
 package com.example.lab1.service.impl;
 
+import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.TeamTaskVO;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.entity.TeamTask;
+import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.TeamPermissionService;
 import com.example.lab1.service.TeamTaskService;
@@ -34,7 +36,15 @@ public class TeamTaskServiceImpl implements TeamTaskService {
 
     @Override
     public TeamTaskVO getTask(long userId, long teamId, long taskId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        teamPermissionService.requireMembership(teamId, userId);
+        TeamTask task =
+                teamTaskRepository
+                        .findByIdAndTeamId(taskId, teamId)
+                        .orElseThrow(
+                                () ->
+                                        new BusinessException(
+                                                ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
+        return TeamTaskVO.fromEntity(task);
     }
 
     @Override

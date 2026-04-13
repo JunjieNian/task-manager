@@ -48,7 +48,8 @@ public class TeamTaskController {
     /** GET /api/teams/{teamId}/tasks/{taskId} */
     @GetMapping("/{taskId}")
     public Result<TeamTaskVO> getById(@PathVariable long teamId, @PathVariable long taskId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        return Result.success(teamTaskService.getTask(userId, teamId, taskId));
     }
 
     /** POST /api/teams/{teamId}/tasks */
