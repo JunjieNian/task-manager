@@ -99,6 +99,22 @@ class TeamTaskRepositoryIntegrationTest {
         assertThat(mine).extracting(TeamTask::getTitle).containsExactly("A", "C");
     }
 
+    /** 与团队列表相同：assignee 视图下截止相同则按 id 稳定排序。 */
+    @Test
+    void findByAssigneeIdOrderByDueAtAscIdAsc_sameDueAt_sortsByIdAscending() {
+        long assignee = 11L;
+        LocalDateTime sameDue = LocalDateTime.of(2026, 9, 1, 10, 0);
+        TeamTask first = persistTaskWithAssignee(300L, "先", assignee, sameDue);
+        TeamTask second = persistTaskWithAssignee(300L, "后", assignee, sameDue);
+
+        List<TeamTask> list = teamTaskRepository.findByAssigneeIdOrderByDueAtAscIdAsc(assignee);
+
+        assertThat(list).hasSize(2);
+        assertThat(first.getId()).isLessThan(second.getId());
+        assertThat(list.get(0).getId()).isEqualTo(first.getId());
+        assertThat(list).extracting(TeamTask::getTitle).containsExactly("先", "后");
+    }
+
     private TeamTask persistTask(long teamId, String title) {
         TeamTask t = new TeamTask();
         t.setTeamId(teamId);

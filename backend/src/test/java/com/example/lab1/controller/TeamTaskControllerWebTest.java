@@ -285,6 +285,33 @@ class TeamTaskControllerWebTest {
                 .andExpect(jsonPath("$.data.title").isNotEmpty());
     }
 
+    /** 与 POST 一致：{@link com.example.lab1.dto.TeamTaskRequest} 对 title 的 @NotBlank / @Size 约束。 */
+    @Test
+    void createTitleTooLong_returns40000() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        String longTitle = "x".repeat(101);
+
+        String body =
+                """
+                {
+                  "title": "%s",
+                  "status": "TODO",
+                  "priority": "MEDIUM",
+                  "dueAt": "2026-06-01T12:00:00"
+                }
+                """
+                        .formatted(longTitle);
+
+        mockMvc.perform(
+                        post("/api/teams/{teamId}/tasks", TEAM_ID)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
+                .andExpect(jsonPath("$.message").value("参数校验失败"))
+                .andExpect(jsonPath("$.data.title").isNotEmpty());
+    }
+
     @Test
     void createUnreadableJson_returns40000() throws Exception {
         when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
@@ -334,6 +361,59 @@ class TeamTaskControllerWebTest {
                 .andExpect(jsonPath("$.message").value("更新成功"));
 
         verify(teamTaskService).updateTask(eq(USER_ID), eq(TEAM_ID), eq(taskId), any(TeamTaskRequest.class));
+    }
+
+    @Test
+    void updateValidationError_titleBlank_returns40000() throws Exception {
+        long taskId = 7L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        String body =
+                """
+                {
+                  "title": "",
+                  "description": "d",
+                  "status": "IN_PROGRESS",
+                  "priority": "HIGH",
+                  "dueAt": "2026-07-01T10:00:00",
+                  "assigneeId": null
+                }
+                """;
+
+        mockMvc.perform(
+                        put("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
+                .andExpect(jsonPath("$.message").value("参数校验失败"))
+                .andExpect(jsonPath("$.data.title").isNotEmpty());
+    }
+
+    @Test
+    void updateUnreadableJson_invalidEnum_returns40000() throws Exception {
+        long taskId = 7L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        String body =
+                """
+                {
+                  "title": "改标题",
+                  "description": "d",
+                  "status": "NOT_A_STATUS",
+                  "priority": "HIGH",
+                  "dueAt": "2026-07-01T10:00:00",
+                  "assigneeId": null
+                }
+                """;
+
+        mockMvc.perform(
+                        put("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
+                .andExpect(jsonPath("$.message").value("参数格式不正确"));
     }
 
     @Test

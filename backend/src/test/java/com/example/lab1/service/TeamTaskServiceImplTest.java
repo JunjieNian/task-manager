@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -259,6 +260,27 @@ class TeamTaskServiceImplTest {
         verify(teamTaskRepository).save(any(TeamTask.class));
     }
 
+    /** 创建时写入团队 id 与创建人 id，供「我的任务」等按 assignee 聚合场景依赖。 */
+    @Test
+    void createTask_savedEntityHasTeamIdAndCreatorId() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(teamTaskRepository.save(any(TeamTask.class)))
+                .thenAnswer(
+                        inv -> {
+                            TeamTask t = inv.getArgument(0);
+                            t.setId(200L);
+                            return t;
+                        });
+
+        teamTaskService.createTask(USER_ID, TEAM_ID, sampleRequest(null));
+
+        ArgumentCaptor<TeamTask> captor = ArgumentCaptor.forClass(TeamTask.class);
+        verify(teamTaskRepository).save(captor.capture());
+        TeamTask saved = captor.getValue();
+        assertEquals(TEAM_ID, saved.getTeamId());
+        assertEquals(USER_ID, saved.getCreatorId());
+    }
+
     @Test
     void createTask_withAssignee_checksTeamMembership() {
         long assigneeUserId = 5L;
@@ -389,6 +411,18 @@ class TeamTaskServiceImplTest {
     void deleteTask_admin_deletes() {
         when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
         TeamTask existing = sampleTask(TASK_ID, "待删");
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+
+        teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
+
+        verify(teamTaskRepository).delete(existing);
+    }
+
+    /** 与 {@link #createTask_ownerRole_persistsAndReturnsId()} 对称：{@code requireAdmin} 含 Owner。 */
+    @Test
+    void deleteTask_owner_deletes() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(ownerMember());
+        TeamTask existing = sampleTask(TASK_ID, "负责人删");
         when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
 
         teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
