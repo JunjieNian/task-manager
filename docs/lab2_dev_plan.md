@@ -1,630 +1,341 @@
-# Lab2 开发方案与空模块初始化说明
+# Lab2 开发方案（第 4 组）
 
-> 适用对象：第 4 组 Lab2 增量开发  
-> 适用前提：在 Lab1 现有前后端基础上继续扩展，不推倒重来  
-> 文档用途：放入 `docs/` 目录，作为本组 Lab2 的设计说明、开发路线与初始化依据
-
----
-
-## 1. 本次 Lab2 的核心目标
-
-Lab2 不是重新做一个新系统，而是在 Lab1 “注册登录 + 个人任务管理”的基础上，继续扩展出“团队协作 + 角色权限 + 团队任务”的能力。
-
-因此，本次开发要坚持两个原则：
-
-1. **增量开发**：尽量复用 Lab1 已有的目录结构、认证机制、异常处理、测试方式和前端技术栈。
-2. **强约束设计**：前端可以隐藏按钮，但真正的权限边界必须由后端负责校验。
-
-从评分点看，Lab2 不仅看功能是否能跑，还非常重视：
-- 跨团队数据隔离
-- 权限控制是否严谨
-- Git 协作过程
-- CodeArts 质量门禁
-- 防御性编程
-- 单元测试
-- 关键设计决策是否解释得清楚
+> 截止日期：**2025-05-05（周二）23:59**
+> 基础前提：在 Lab1（`com.example.lab1`）现有前后端基础上增量扩展
+> 包名约定：保留 `com.example.lab1`，不做大规模重命名
 
 ---
 
-## 2. 基于 Lab1 现有结构的总体策略
+## 1. 评分结构与核心目标
 
-### 2.1 不重构项目骨架，只做增量扩展
+在 Lab1 "注册登录 + 个人任务管理" 基础上，扩展 **团队协作 + 角色权限 + 团队任务**。
 
-你们 Lab1 已经具备较清晰的工程结构：
-
-- 后端：`controller / service / service/impl / repository / entity / dto / exception / security`
-- 前端：`api / stores / views / router / utils / constants`
-
-因此，Lab2 建议继续沿用当前分层，不额外拆多模块，不切换技术栈，不做大规模目录重命名。
-
-### 2.2 不建议在本轮把包名从 `lab1` 改成 `lab2`
-
-当前后端包名是 `com.example.lab1`。从“命名语义”看确实像 Lab1，但如果本轮为了“整洁”大规模重命名：
-
-- 会引入大量无业务价值的改动；
-- 容易打乱 Git 历史；
-- 会增加前后端联调前的额外风险。
-
-因此本轮更建议：
-
-- **保留现有包名和工程名**；
-- 在文档与 README 中说明“Lab2 基于 Lab1 增量扩展”；
-- 把精力集中在团队功能和权限边界上。
+| 类别 | 分值 | 关键项 |
+|---|---|---|
+| 功能实现 | 50 | 团队创建与成员管理（12）、角色与权限控制（20）、我的团队（4）、个人任务列表扩展（3）、数据隔离（6）、前端交互（5） |
+| 技术与工程质量 | 40 | Git 协作（5）、代码整洁 + Javadoc（10）、CodeArts 质量门禁（5）、防御性编程（10）、单元测试（10） |
+| AI 协作与设计说明 | 10 | AI 使用记录（5）、关键设计决策说明（5） |
 
 ---
 
-## 3. 建议采用的数据建模方案
+## 2. 初始化完成清单
 
-### 3.1 建模目标
+> 以下内容已在 `feature/lab2-init` 分支由组长完成。所有人从此分支拉新分支即可并行开发。
 
-本次新增的核心对象有三个：
+### 2.1 数据库（`backend/src/main/resources/schema.sql`）
 
-1. 团队（Team）
-2. 团队成员关系（TeamMember）
-3. 团队任务（TeamTask）
+- [x] `teams` 表：id / name / created_at / updated_at
+- [x] `team_members` 表：id / team_id / user_id / role / joined_at + **UNIQUE(team_id, user_id)**
+- [x] `team_tasks` 表：id / team_id / creator_id / assignee_id / title / description / status / priority / due_at / created_at / updated_at
 
-### 3.2 建议表结构
+### 2.2 后端骨架（`backend/src/main/java/com/example/lab1/`）
 
-#### 1）teams
+| 层 | 已创建文件 | 当前状态 |
+|---|---|---|
+| Entity | `entity/Team.java` `entity/TeamMember.java` `entity/TeamTask.java` `entity/TeamRole.java` | JPA 注解完整，可直接建表 |
+| Repository | `repository/TeamRepository.java` `repository/TeamMemberRepository.java` `repository/TeamTaskRepository.java` | 基础查询方法已声明 |
+| DTO | `dto/TeamCreateRequest.java` `dto/AddTeamMemberRequest.java` `dto/UpdateTeamMemberRoleRequest.java` `dto/TeamTaskRequest.java` `dto/UpdateTeamTaskStatusRequest.java` `dto/TeamVO.java` `dto/TeamMemberVO.java` `dto/TeamTaskVO.java` `dto/MyTaskItemVO.java` | `@NotBlank` / `@NotNull` / `@Size` 校验注解已加 |
+| Service 接口 | `service/TeamService.java` `service/TeamTaskService.java` `service/MyTaskQueryService.java` `service/TeamPermissionService.java` | Javadoc 已写，方法签名已定 |
+| Service Impl | `service/impl/TeamServiceImpl.java` `service/impl/TeamTaskServiceImpl.java` `service/impl/MyTaskQueryServiceImpl.java` `service/impl/TeamPermissionServiceImpl.java` | 全部 `throw UnsupportedOperationException("TODO: Lab2")` |
+| Controller | `controller/TeamController.java` `controller/TeamTaskController.java` `controller/MyTaskController.java` | 路由注解与 `@Valid` 已挂，方法体待实现 |
+| ErrorCode | `common/ErrorCode.java` 新增 60xxx 段 | `NOT_TEAM_MEMBER(60301)` `REQUIRE_ADMIN(60302)` `REQUIRE_OWNER(60303)` `NOT_TASK_ASSIGNEE(60304)` `ALREADY_MEMBER(60901)` `TEAM_NOT_FOUND(60401)` `TEAM_TASK_NOT_FOUND(60402)` |
+| Test | `test/.../service/TeamServiceImplTest.java` `test/.../controller/TeamControllerWebTest.java` | 空壳，含测试用例注释提示 |
 
-```sql
-CREATE TABLE teams (
-    id BIGINT PRIMARY KEY AUTO_INCREMENT,
-    name VARCHAR(100) NOT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
-```
+### 2.3 前端骨架
 
-#### 2）team_members
-
-```sql
-CREATE TABLE team_members (
-    id BIGINT PRIMARY KEY AUTO_INCREMENT,
-    team_id BIGINT NOT NULL,
-    user_id BIGINT NOT NULL,
-    role VARCHAR(20) NOT NULL,
-    joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_team_members_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
-    CONSTRAINT fk_team_members_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    CONSTRAINT uk_team_user UNIQUE (team_id, user_id)
-);
-```
-
-#### 3）team_tasks
-
-```sql
-CREATE TABLE team_tasks (
-    id BIGINT PRIMARY KEY AUTO_INCREMENT,
-    team_id BIGINT NOT NULL,
-    creator_id BIGINT NOT NULL,
-    assignee_id BIGINT,
-    title VARCHAR(100) NOT NULL,
-    description TEXT,
-    status VARCHAR(20) NOT NULL,
-    priority VARCHAR(20) NOT NULL,
-    due_at DATETIME NOT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT fk_team_tasks_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
-    CONSTRAINT fk_team_tasks_creator FOREIGN KEY (creator_id) REFERENCES users(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_team_tasks_assignee FOREIGN KEY (assignee_id) REFERENCES users(id) ON DELETE SET NULL
-);
-```
-
-### 3.3 为什么不直接改造 Lab1 的 `tasks` 表
-
-建议保留 Lab1 的 `tasks` 表继续作为“个人任务表”，新增 `team_tasks` 作为“团队任务表”。原因如下：
-
-1. **兼容性更好**：Lab1 的原有任务接口与前端可以继续使用；
-2. **隔离性更强**：个人任务和团队任务的业务语义不同，不会因为字段混用导致越权逻辑复杂化；
-3. **更利于答辩**：可以清楚解释“个人域”和“团队域”的区分；
-4. **便于后续 Lab 扩展**：以后要对团队任务继续加评论、附件、历史记录时，单独扩展 `team_tasks` 更自然。
-
-### 3.4 Owner 身份的保存方式
-
-不建议在 `teams` 表中再加一个 `owner_id` 作为第二份真相。
-
-更推荐：
-- 团队创建后，直接在 `team_members` 中插入一条 `(team_id, creator_id, OWNER)` 记录；
-- 团队中谁是 Owner，通过 `team_members.role` 判断。
-
-这样可避免重复数据不同步的问题。
+| 层 | 已创建文件 |
+|---|---|
+| API | `src/api/team.js` `src/api/teamTask.js` `src/api/myTask.js`（接口路径已对齐后端） |
+| Store | `src/stores/team.js` `src/stores/myTask.js`（state 结构已定义，action 待实现） |
+| View | `src/views/MyTeamsView.vue` `src/views/TeamSpaceView.vue` `src/views/MyTaskView.vue`（占位） |
+| Router | `src/router/index.js` 已挂：`/teams` → MyTeamsView、`/teams/:id` → TeamSpaceView、`/my-tasks` → MyTaskView |
 
 ---
 
-## 4. 角色与权限设计
+## 3. 关键设计决策
 
-### 4.1 角色枚举
+> 答辩和报告需要解释这些决策的 why，建议每位成员熟读。
 
-后端建议新增枚举：
+### 3.1 个人任务与团队任务完全隔离
 
-```java
-public enum TeamRole {
-    OWNER,
-    ADMIN,
-    MEMBER
-}
-```
+保留 Lab1 `tasks` 表作个人任务，新增 `team_tasks` 作团队任务，不合并。
+**原因**：兼容 Lab1 现有接口；两者业务语义不同，隔离可防止越权逻辑复杂化；便于后续 Lab 独立扩展。
 
-### 4.2 权限边界
+### 3.2 Owner 身份不另存
 
-#### Member
-- 可查看本团队全部团队任务
-- 只能修改“分配给自己”的任务状态
-- 不能创建任务
-- 不能删除任务
-- 不能修改任务标题、描述、优先级、负责人等字段
-- 不能管理成员
+不在 `teams` 表加 `owner_id`，通过 `team_members.role = OWNER` 判定。避免两份数据源不同步。
 
-#### Admin
-- 拥有 Member 全部权限
-- 可创建团队任务
-- 可修改团队任务
-- 可删除团队任务
-- 可为团队任务分配负责人
+### 3.3 权限校验集中在 TeamPermissionService
 
-#### Owner
-- 拥有 Admin 全部权限
-- 可添加成员
-- 可将 Member 提升为 Admin
-- 可将 Admin 降级为 Member
+不在 Controller 散落权限判断，而是统一四个方法：
 
-### 4.3 权限校验放在 Service 层
+| 方法 | 校验内容 | 失败错误码 |
+|---|---|---|
+| `requireMembership(teamId, userId)` | 是否团队成员 | `NOT_TEAM_MEMBER (60301)` |
+| `requireAdmin(teamId, userId)` | 是否 Admin 或 Owner | `REQUIRE_ADMIN (60302)` |
+| `requireOwner(teamId, userId)` | 是否 Owner | `REQUIRE_OWNER (60303)` |
+| `requireTaskAssignee(teamId, taskId, userId)` | 任务是否分配给自己 | `NOT_TASK_ASSIGNEE (60304)` |
 
-Controller 负责：
-- 参数接收
-- 基础参数校验
-- 调用业务方法
+### 3.4 Member 改状态与 Admin 完整更新拆成两个接口
 
-Service 负责：
-- 当前用户是否属于该团队
-- 当前用户是否有该操作权限
-- 当前修改是否越权
-- 当前分配对象是否属于该团队
+- `PUT  .../tasks/{taskId}` — Admin/Owner 完整更新（标题/描述/优先级/负责人/状态）
+- `PATCH .../tasks/{taskId}/status` — Member 只改自己负责任务的状态
 
-不建议把权限逻辑散在 Controller 中，否则后期会出现重复判断和漏判断。
-
-### 4.4 权限校验建议抽成独立服务
-
-建议新增：
-
-```java
-public interface TeamPermissionService {
-    TeamMember requireMembership(long teamId, long userId);
-    TeamMember requireAdmin(long teamId, long userId);
-    TeamMember requireOwner(long teamId, long userId);
-    void requireTaskAssignee(long teamId, long taskId, long userId);
-}
-```
-
-好处：
-- 权限规则集中；
-- 各个 Service 可复用；
-- 单元测试更容易写；
-- 代码审查时容易证明“后端强校验”。
+不走同一个入口，角色边界最清楚，代码和测试都更简单。
 
 ---
 
-## 5. API 设计建议
+## 4. API 契约（全员参考）
 
-### 5.1 原有接口保留
+### Lab1 保留接口（无需改动）
 
-继续保留 Lab1 的个人任务接口：
-
-- `GET /api/tasks`
-- `GET /api/tasks/{id}`
-- `POST /api/tasks`
-- `PUT /api/tasks/{id}`
-- `DELETE /api/tasks/{id}`
-
-### 5.2 新增接口建议
-
-#### 团队基础
-
-- `GET /api/teams`：查询当前用户所在团队列表
-- `POST /api/teams`：创建团队
-- `GET /api/teams/{teamId}`：查询团队详情
-
-#### 成员管理
-
-- `GET /api/teams/{teamId}/members`：查询团队成员
-- `POST /api/teams/{teamId}/members`：添加成员
-- `PUT /api/teams/{teamId}/members/{userId}/role`：修改成员角色
-
-#### 团队任务
-
-- `GET /api/teams/{teamId}/tasks`：查询团队任务列表
-- `GET /api/teams/{teamId}/tasks/{taskId}`：查询团队任务详情
-- `POST /api/teams/{teamId}/tasks`：创建团队任务
-- `PUT /api/teams/{teamId}/tasks/{taskId}`：管理员/拥有者更新团队任务完整信息
-- `DELETE /api/teams/{teamId}/tasks/{taskId}`：删除团队任务
-- `PATCH /api/teams/{teamId}/tasks/{taskId}/status`：成员仅修改自己的任务状态
-
-#### 聚合视图
-
-- `GET /api/my-tasks`：当前用户“个人任务 + 分配给自己的团队任务”聚合列表
-
-### 5.3 为什么单独拆出状态修改接口
-
-如果让 Member 也走 `PUT /api/teams/{teamId}/tasks/{taskId}`，那么你们就要在一个接口里区分：
-- 有些人可以改所有字段；
-- 有些人只能改状态；
-- 有些人根本不能改。
-
-这会让代码和测试都变复杂。
-
-因此更建议：
-- **完整更新**：管理员/拥有者使用 `PUT`
-- **仅改状态**：成员使用 `PATCH /status`
-
-这样角色边界最清楚，答辩也更好讲。
-
----
-
-## 6. 后端空模块初始化方案
-
-以下初始化方案完全贴合你们当前 Spring Boot 分层。
-
-### 6.1 建议新增的 entity
-
-在 `backend/src/main/java/com/example/lab1/entity/` 下新增：
-
-```text
-Team.java
-TeamMember.java
-TeamTask.java
+```
+GET    /api/tasks          个人任务分页列表
+GET    /api/tasks/{id}     个人任务详情
+POST   /api/tasks          创建个人任务
+PUT    /api/tasks/{id}     更新个人任务
+DELETE /api/tasks/{id}     删除个人任务
 ```
 
-也可以把枚举拆为独立文件：
+### Lab2 新增接口
 
-```text
-TeamRole.java
-TeamTaskStatus.java      // 若不复用 Task.Status
-TeamTaskPriority.java    // 若不复用 Task.Priority
 ```
+GET    /api/teams                                    [登录用户]   当前用户团队列表
+POST   /api/teams                                    [登录用户]   创建团队
+GET    /api/teams/{teamId}                           [团队成员]   团队详情
 
-更推荐复用 Lab1 的 `Task.Status` 与 `Task.Priority`，减少重复定义。
+GET    /api/teams/{teamId}/members                   [团队成员]   成员列表
+POST   /api/teams/{teamId}/members                   [Owner]      添加成员
+PUT    /api/teams/{teamId}/members/{userId}/role      [Owner]      修改成员角色
 
-### 6.2 建议新增的 repository
+GET    /api/teams/{teamId}/tasks                     [团队成员]   团队任务列表
+GET    /api/teams/{teamId}/tasks/{taskId}            [团队成员]   团队任务详情
+POST   /api/teams/{teamId}/tasks                     [Admin/Owner] 创建团队任务
+PUT    /api/teams/{teamId}/tasks/{taskId}            [Admin/Owner] 完整更新团队任务
+PATCH  /api/teams/{teamId}/tasks/{taskId}/status     [Assignee]    仅改任务状态
+DELETE /api/teams/{teamId}/tasks/{taskId}            [Admin/Owner] 删除团队任务
 
-```text
-TeamRepository.java
-TeamMemberRepository.java
-TeamTaskRepository.java
-```
-
-建议优先准备这些查询方法：
-
-- `findById(...)`
-- `findAllByUserId(...)` 或通过 JPQL / join 查询“我的团队”
-- `findByTeamIdAndUserId(...)`
-- `existsByTeamIdAndUserId(...)`
-- `findAllByTeamId(...)`
-- `findByIdAndTeamId(...)`
-- `findAllByAssigneeId(...)`
-
-### 6.3 建议新增的 dto
-
-```text
-TeamCreateRequest.java
-AddTeamMemberRequest.java
-UpdateTeamMemberRoleRequest.java
-TeamTaskRequest.java
-UpdateTeamTaskStatusRequest.java
-TeamVO.java
-TeamMemberVO.java
-TeamTaskVO.java
-MyTaskItemVO.java
-```
-
-说明：
-- `TeamTaskRequest` 用于管理员/拥有者创建与完整更新任务；
-- `UpdateTeamTaskStatusRequest` 单独用于成员改状态；
-- `MyTaskItemVO` 用于 `/api/my-tasks` 聚合接口；
-- VO 中建议额外带出 `canEdit / canDelete / canChangeStatus / canManageMembers` 等布尔字段，减少前端自行推理权限的复杂度。
-
-### 6.4 建议新增的 service
-
-```text
-TeamService.java
-TeamTaskService.java
-MyTaskQueryService.java
-TeamPermissionService.java
-```
-
-实现类：
-
-```text
-service/impl/TeamServiceImpl.java
-service/impl/TeamTaskServiceImpl.java
-service/impl/MyTaskQueryServiceImpl.java
-service/impl/TeamPermissionServiceImpl.java
-```
-
-### 6.5 建议新增的 controller
-
-```text
-TeamController.java
-TeamTaskController.java
-MyTaskController.java
-```
-
-### 6.6 建议新增的方法骨架
-
-#### TeamService
-
-```java
-public interface TeamService {
-    long createTeam(long currentUserId, TeamCreateRequest request);
-    List<TeamVO> listMyTeams(long currentUserId);
-    TeamVO getTeam(long currentUserId, long teamId);
-    List<TeamMemberVO> listMembers(long currentUserId, long teamId);
-    void addMember(long currentUserId, long teamId, AddTeamMemberRequest request);
-    void updateMemberRole(long currentUserId, long teamId, long targetUserId,
-            UpdateTeamMemberRoleRequest request);
-}
-```
-
-#### TeamTaskService
-
-```java
-public interface TeamTaskService {
-    PageResult<TeamTaskVO> listTeamTasks(long currentUserId, long teamId, int page, int pageSize);
-    TeamTaskVO getTeamTask(long currentUserId, long teamId, long taskId);
-    long createTeamTask(long currentUserId, long teamId, TeamTaskRequest request);
-    void updateTeamTask(long currentUserId, long teamId, long taskId, TeamTaskRequest request);
-    void updateOwnAssignedTaskStatus(long currentUserId, long teamId, long taskId,
-            UpdateTeamTaskStatusRequest request);
-    void deleteTeamTask(long currentUserId, long teamId, long taskId);
-}
-```
-
-#### MyTaskQueryService
-
-```java
-public interface MyTaskQueryService {
-    PageResult<MyTaskItemVO> listMyTasks(long currentUserId, int page, int pageSize);
-}
+GET    /api/my-tasks                                 [登录用户]   跨团队聚合"我的任务"
 ```
 
 ---
 
-## 7. 后端初始化时要同步做掉的质量点
+## 5. 分支分工与待填充代码
 
-为了避免后面返工，空模块初始化时就要把这些规范一起立住。
+### 5.1 分支总览
 
-### 7.1 DTO 参数校验
+| 分支 | 负责人 | 内容概述 | 依赖 |
+|---|---|---|---|
+| `feature/lab2-init` | **组长** | 骨架初始化 + 文档 + schema | 无（**已完成**） |
+| `feature/backend-team-membership` | **成员 B** | 团队 CRUD + 成员管理 + 权限校验 Service | lab2-init |
+| `feature/backend-team-task` | **成员 C** | 团队任务 CRUD + 我的任务聚合 | lab2-init |
+| `feature/frontend-teams` | **成员 D** | 前端三个页面 + store + 路由联调 | lab2-init |
+| `feature/lab2-integration` | **组长** | 前后端联调修复 + 质量门禁 + 单测 + 报告 | 上面三个 merge 后 |
 
-所有请求 DTO 第一版就加上注解，例如：
-
-- `@NotBlank`
-- `@Size`
-- `@NotNull`
-- `@Pattern`（如果你们用用户名字符串）
-
-例如：
-
-```java
-@NotBlank(message = "团队名称不能为空")
-@Size(max = 100, message = "团队名称长度不能超过 100")
-private String name;
-```
-
-### 7.2 新增业务异常码
-
-建议在 `ErrorCode.java` 中为 Lab2 增加：
-
-```text
-FORBIDDEN
-TEAM_NOT_FOUND
-TEAM_MEMBER_NOT_FOUND
-TEAM_TASK_NOT_FOUND
-ROLE_CONFLICT
-TEAM_MEMBER_ALREADY_EXISTS
-USER_NOT_IN_TEAM
-ASSIGNEE_NOT_IN_TEAM
-```
-
-如果你们当前 `ErrorCode` 是枚举值有限，可以先扩充，再让 `GlobalExceptionHandler` 统一映射到合理的 HTTP 状态码。
-
-### 7.3 统一异常响应
-
-建议本轮顺手把这些状态码映射规范化：
-
-- 参数错误：400
-- 未登录：401
-- 无权限：403
-- 资源不存在：404
-- 重复添加成员或角色冲突：409
-- 服务器错误：500
-
-### 7.4 Javadoc 不要最后再补
-
-本次 Lab 明确要求至少两个类中的 public 方法有 Javadoc / Docstring。因此初始化 TeamService、TeamTaskService 时就把接口注释写好，后面只需补充细节。
+> 每人 **至少 5 次 commit**，自然拆分为：实现核心逻辑 → 补全边界处理 → 补测试 → 修 review。
 
 ---
 
-## 8. 前端空模块初始化方案
+### 5.2 `feature/backend-team-membership`（成员 B）
 
-### 8.1 建议新增的 API 文件
+**职责**：团队创建、成员增删、角色变更、权限校验服务
 
-在 `frontend/src/api/` 下新增：
+#### 需要填充业务逻辑的文件
 
-```text
-team.js
-teamTask.js
-myTask.js
+```
+backend/src/main/java/com/example/lab1/
+├── service/impl/TeamPermissionServiceImpl.java   ← 实现 4 个 require 方法
+├── service/impl/TeamServiceImpl.java             ← 实现 6 个方法（listTeams / createTeam / getTeam / listMembers / addMember / updateMemberRole）
+├── controller/TeamController.java                ← 把 throw 替换为 currentUserIdProvider + teamService 调用
+└── repository/TeamMemberRepository.java          ← 如需补查询方法（如 existsByTeamIdAndUserId）
 ```
 
-建议分别封装：
+#### 需要关注的 DTO（按需补字段）
 
-- 团队基础接口
-- 团队成员与团队任务接口
-- 我的聚合任务接口
+- `TeamCreateRequest` / `AddTeamMemberRequest` / `UpdateTeamMemberRoleRequest`
+- `TeamVO`（如需返回 currentUserRole 给前端做按钮隐显）
+- `TeamMemberVO`（username 需从 UserRepository 查补）
 
-### 8.2 建议新增的 store
+#### 实现要点
 
-在 `frontend/src/stores/` 下新增：
+1. `createTeam`：保存 Team 后，在 `team_members` 插入一条 `(teamId, userId, OWNER)` 记录
+2. `addMember`：先 `requireOwner`，再检查 `findByTeamIdAndUserId` 防重复，重复则抛 `ALREADY_MEMBER(60901)`
+3. `updateMemberRole`：先 `requireOwner`，不能对自己改角色，不能把别人设为 OWNER
+4. `listMembers`：先 `requireMembership`，username 需额外查 `UserRepository`
 
-```text
-team.js
-myTask.js
-```
+#### 建议 commit 拆分
 
-其中：
-- `team.js` 管团队列表、团队详情、成员列表、当前团队任务；
-- `myTask.js` 管 `/api/my-tasks` 的聚合任务列表。
-
-### 8.3 建议新增的页面
-
-在 `frontend/src/views/` 下新增：
-
-```text
-MyTeamsView.vue
-TeamSpaceView.vue
-```
-
-如果希望团队任务编辑更清晰，也可以再加：
-
-```text
-TeamTaskEditDialog.vue / TeamTaskEditForm.vue
-```
-
-但考虑到工作量，本轮也可以先把编辑写在 `TeamSpaceView.vue` 内部。
-
-### 8.4 路由建议
-
-在 `frontend/src/router/index.js` 中新增：
-
-```text
-/teams            -> 我的团队
-/teams/:id        -> 团队空间
-/my-tasks         -> 扩展后的聚合任务列表
-```
-
-同时建议：
-- 登录后默认跳到 `/my-tasks` 或 `/tasks` 均可；
-- 若想尽量少改 Lab1，可以保留 `/tasks` 作为原页面，再新增一个页签切到 `/my-tasks`；
-- 更推荐直接把原 `/tasks` 页面升级为“个人 + 被分配团队任务”的聚合视图。
-
-### 8.5 前端权限控制建议
-
-前端只做“界面引导”和“按钮隐藏”，不要做最终安全保障。
-
-建议后端在返回数据时给出：
-
-```json
-{
-  "canEdit": true,
-  "canDelete": false,
-  "canChangeStatus": true,
-  "canManageMembers": false
-}
-```
-
-这样前端可以直接决定按钮显隐，不必重复推理角色逻辑。
+1. `feat: implement TeamPermissionServiceImpl (4 require methods)`
+2. `feat: implement createTeam + listTeams in TeamServiceImpl`
+3. `feat: implement addMember + updateMemberRole + listMembers`
+4. `feat: wire TeamController to TeamService`
+5. `test: add TeamServiceImplTest unit tests`
 
 ---
 
-## 9. Git 分支与分工建议
+### 5.3 `feature/backend-team-task`（成员 C）
 
-### 9.1 建议新增分支
+**职责**：团队任务 CRUD + Member 状态修改 + 跨团队"我的任务"聚合
 
-在保留你们 Lab1 分支命名风格的基础上，建议 Lab2 使用：
+#### 需要填充业务逻辑的文件
 
-```text
-feature/lab2-init
-feature/backend-team-membership
-feature/backend-team-task
-feature/frontend-teams
-feature/frontend-team-space
-feature/lab2-integration
+```
+backend/src/main/java/com/example/lab1/
+├── service/impl/TeamTaskServiceImpl.java         ← 实现 6 个方法（listTasks / getTask / createTask / updateTask / patchStatus / deleteTask）
+├── service/impl/MyTaskQueryServiceImpl.java      ← 实现 listMyTasks 跨团队聚合
+├── controller/TeamTaskController.java            ← 把 throw 替换为 currentUserIdProvider + teamTaskService 调用
+├── controller/MyTaskController.java              ← 把 throw 替换为 myTaskQueryService.listMyTasks 调用
+└── repository/TeamTaskRepository.java            ← 如需补查询方法
 ```
 
-### 9.2 组长职责建议
+#### 需要关注的 DTO（按需补字段）
 
-组长在 Lab2 中建议负责：
+- `TeamTaskRequest` / `UpdateTeamTaskStatusRequest`
+- `TeamTaskVO`（如需返回 assigneeName / creatorName 给前端展示）
+- `MyTaskItemVO`（teamName 需从 TeamRepository 查补）
 
-- 初始化新模块空骨架
-- 补充 docs 文档
-- 确定表结构与 API 契约
-- 推动前后端字段统一
-- 最终联调与集成
-- CodeArts 质量门禁检查
-- 报告材料收集
+#### 实现要点
 
-同时，组长最好亲自承担一个“能体现技术贡献”的模块，例如：
-- `/api/my-tasks`
-- `TeamPermissionService`
-- Controller 单元测试或异常处理增强
+1. `createTask`：先 `requireAdmin`，`creatorId = currentUserId`，如指定 assigneeId 需校验该用户是否为团队成员
+2. `updateTask`：先 `requireAdmin`，全字段覆盖
+3. `patchStatus`：先 `requireMembership`，再 `requireTaskAssignee`（确保任务分配给自己），只改 status 字段
+4. `deleteTask`：先 `requireAdmin`
+5. `listMyTasks`：查 `findByAssigneeId(userId)`，再批量查 TeamRepository 填充 teamName
 
-### 9.3 提交策略
+#### 建议 commit 拆分
 
-每人尽量保证至少 5 次 commit，自然拆分为：
-
-1. 初始化文件
-2. 补 entity/repository
-3. 补 service
-4. 补 controller/view
-5. 修复 review / 补测试 / 补文档
-
-这样后面实验报告里“最近 5 条 commit”也更好看。
+1. `feat: implement listTasks + getTask in TeamTaskServiceImpl`
+2. `feat: implement createTask + updateTask`
+3. `feat: implement patchStatus + deleteTask`
+4. `feat: implement MyTaskQueryServiceImpl + wire controllers`
+5. `test: add TeamTaskService or TeamController unit tests`
 
 ---
 
-## 10. 推荐开发顺序
+### 5.4 `feature/frontend-teams`（成员 D）
 
-### 第一阶段：初始化（组长主导）
+**职责**：实现三个页面（我的团队 / 团队空间 / 我的任务），对接后端 API
 
-1. 建立 `feature/lab2-init`
-2. 在 `docs/` 中提交本说明文档
-3. 明确 API 命名与字段命名
-4. 新建后端空类与前端空文件
-5. 补充数据库初始化脚本草案
-6. 约定角色枚举与错误码
+#### 需要填充的文件
 
-这一阶段的目标不是“功能完成”，而是：
-- 大家可以并行开发；
-- 不再反复问接口字段；
-- 不再反复争论团队任务该怎么建模。
+```
+frontend/src/
+├── stores/team.js         ← 实现 fetchTeams / createTeam / fetchTeamDetail / fetchMembers / addMember / updateMemberRole
+├── stores/myTask.js       ← 实现 fetchMyTasks
+├── views/MyTeamsView.vue  ← 团队列表 + 创建团队入口 + 显示用户角色（Owner/Admin/Member）
+├── views/TeamSpaceView.vue← 成员列表 + 团队任务 CRUD + 按角色显隐按钮
+├── views/MyTaskView.vue   ← 跨团队聚合任务列表，显示来源团队名
+└── router/index.js        ← 路由已挂好；如需调整登录后默认跳转可改
+```
 
-### 第二阶段：后端先行
+#### API 文件说明（已对齐后端，通常不需改动）
 
-先完成：
-- 团队创建
-- 团队成员增删改查中的“加成员 / 改角色 / 查成员”
-- 团队任务 CRUD
-- `/api/my-tasks`
+- `api/team.js`：团队基础 + 成员管理 6 个接口
+- `api/teamTask.js`：团队任务 6 个接口（含 `patchStatus`）
+- `api/myTask.js`：`GET /my-tasks` 聚合接口
 
-### 第三阶段：前端联调
+#### 页面实现要点
 
-前端依次接：
-- 我的团队
-- 团队空间
-- 扩展后的任务列表
+**MyTeamsView.vue（/teams）**
+- 展示当前用户所在的所有团队，每条显示角色标签（Owner / Admin / Member）
+- 提供"创建团队"按钮和表单
+- 点击团队跳转 `/teams/:id`
 
-### 第四阶段：质量收口
+**TeamSpaceView.vue（/teams/:id）**
+- **成员区域**：成员列表 + 角色标签；Owner 可见"添加成员"和"修改角色"按钮
+- **任务区域**：任务列表（标题/状态/优先级/负责人/截止时间）；Admin/Owner 可见"创建/编辑/删除"按钮；Member 只能改自己任务状态
+- 前端只做按钮隐显，**真正权限由后端校验**
 
-集中处理：
-- HTTP 状态码
-- 异常包装
-- 参数校验
-- Javadoc
-- CodeArts 质量门禁
-- 单元测试
-- 报告截图材料
+**MyTaskView.vue（/my-tasks）**
+- 调用 `/api/my-tasks`，展示被分配给自己的所有团队任务
+- 每条任务显示来源团队名（teamName）
 
+#### 建议 commit 拆分
+
+1. `feat: implement team store actions (fetchTeams / createTeam / fetchMembers)`
+2. `feat: implement MyTeamsView (team list + create)`
+3. `feat: implement TeamSpaceView member management section`
+4. `feat: implement TeamSpaceView task CRUD section`
+5. `feat: implement myTask store + MyTaskView`
 
 ---
 
+### 5.5 `feature/lab2-integration`（组长）
 
-## 11. 结论
+**职责**：最终联调、质量收口、报告材料
 
-本组 Lab2 最重要的不是快速堆页面，而是先把“团队域”的骨架搭出来：
+| 事项 | 具体内容 |
+|---|---|
+| 前后端联调 | 字段名对齐、接口返回格式调整、跨域等 |
+| 异常处理 | 确认 `GlobalExceptionHandler` 能正确映射 Lab2 ErrorCode 到 HTTP 状态码（400/403/404/409） |
+| SecurityConfig | 确认 `/api/teams/**` 和 `/api/my-tasks` 路径在认证范围内 |
+| CodeArts 质量门禁 | 致命 = 0，严重 = 0 |
+| Javadoc | 确保 TeamService + TeamTaskService（或其他两个类）public 方法有完整 Javadoc |
+| 单测补齐 | `TeamServiceImplTest` + `TeamControllerWebTest` 各至少覆盖正常/异常/权限用例 |
+| 报告截图 | 合并请求截图 / 每人最近 5 条 Commit / 质量门禁通过 / 防御性编程代码 / 单测代码 |
 
-- **数据层**：`teams / team_members / team_tasks`
-- **业务层**：`TeamService / TeamTaskService / TeamPermissionService / MyTaskQueryService`
-- **接口层**：团队、成员、团队任务、聚合任务
-- **前端层**：我的团队、团队空间、扩展任务列表
+---
 
+## 6. 角色权限速查表
+
+| 操作 | Member | Admin | Owner |
+|---|:---:|:---:|:---:|
+| 浏览团队任务列表 | ✅ | ✅ | ✅ |
+| 修改自己负责的任务状态 | ✅ | ✅ | ✅ |
+| 创建团队任务 | ❌ | ✅ | ✅ |
+| 完整修改团队任务 | ❌ | ✅ | ✅ |
+| 删除团队任务 | ❌ | ✅ | ✅ |
+| 为任务分配负责人 | ❌ | ✅ | ✅ |
+| 添加团队成员 | ❌ | ❌ | ✅ |
+| 修改成员角色 | ❌ | ❌ | ✅ |
+
+---
+
+## 7. 质量要求 Checklist
+
+### 防御性编程（10 分）
+
+- [ ] DTO 请求参数全部加 `@NotBlank` / `@NotNull` / `@Size` 校验注解（**初始化已完成**）
+- [ ] Service 返回集合用空列表，非集合用 Optional，不返回 null
+- [ ] 后端对所有前端数据做有效性校验，不信任前端
+- [ ] 异常"早抛出，晚捕获"；GlobalExceptionHandler 统一包装
+- [ ] 错误响应包含 errorCode + message + 合理 HTTP 状态码（400/403/404/409/500）
+- [ ] 内部异常堆栈不暴露给前端，日志中完整记录
+
+### 单元测试（10 分）
+
+- [ ] 至少 1 个 Service 方法的单元测试（`TeamServiceImplTest`）
+- [ ] 至少 1 个 Controller 端点的单元测试（`TeamControllerWebTest`）
+- [ ] 覆盖正常输入 + 异常输入 + 权限不足
+- [ ] 使用 Mockito Mock 隔离依赖
+- [ ] 使用 assert 断言
+
+### 代码整洁（10 分）
+
+- [ ] 至少两个类 public 方法有 Javadoc（TeamService + TeamTaskService **初始化已完成**）
+- [ ] 命名清晰，用 `TeamRole` 枚举替代硬编码字符串
+- [ ] 行宽 ≤ 120，合理空行缩进
+- [ ] 一个方法一件事，卫语句减少嵌套
+
+### Git 协作（5 分）
+
+- [ ] 每人至少 5 次 commit
+- [ ] 分支命名规范（`feature/xxx`）
+- [ ] 至少 1 次合并请求（截图需体现源分支 / 目标分支 / 包含的 Commit）
+
+### CodeArts 质量门禁（5 分）
+
+- [ ] 致命问题数 = 0
+- [ ] 严重问题数 = 0
+
+### 实验报告必需截图
+
+- [ ] 1 张合并请求截图（源分支 + 目标分支 + Commit 列表）
+- [ ] 每人最近 5 条 Commit 截图
+- [ ] 2 张 Javadoc 代码截图
+- [ ] 1 张质量门禁通过截图
+- [ ] 1 张后端参数校验代码截图
+- [ ] 1 张异常包装代码截图
+- [ ] 几张错误 API 调用的响应截图（含 HTTP 状态码 + 错误信息）
+- [ ] 1 张 Service 层单测代码截图
+- [ ] 1 张 Controller 层单测代码截图
