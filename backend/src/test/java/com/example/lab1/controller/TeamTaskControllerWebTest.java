@@ -1,13 +1,20 @@
 package com.example.lab1.controller;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.lab1.common.ErrorCode;
+import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.TeamTaskVO;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.exception.BusinessException;
@@ -22,6 +29,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
@@ -126,6 +134,288 @@ class TeamTaskControllerWebTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(ErrorCode.NOT_TEAM_MEMBER))
                 .andExpect(jsonPath("$.message").value("您不是该团队成员"));
+    }
+
+    @Test
+    void createReturnsNewId() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(teamTaskService.createTask(eq(USER_ID), eq(TEAM_ID), any(TeamTaskRequest.class)))
+                .thenReturn(3L);
+
+        String body =
+                """
+                {
+                  "title": "新团队任务",
+                  "description": null,
+                  "status": "TODO",
+                  "priority": "MEDIUM",
+                  "dueAt": "2026-06-01T12:00:00",
+                  "assigneeId": null
+                }
+                """;
+
+        mockMvc.perform(
+                        post("/api/teams/{teamId}/tasks", TEAM_ID)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("创建成功"))
+                .andExpect(jsonPath("$.data.id").value(3));
+
+        verify(teamTaskService).createTask(eq(USER_ID), eq(TEAM_ID), any(TeamTaskRequest.class));
+    }
+
+    @Test
+    void createNotAdmin_returns60302() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(teamTaskService.createTask(eq(USER_ID), eq(TEAM_ID), any(TeamTaskRequest.class)))
+                .thenThrow(new BusinessException(ErrorCode.REQUIRE_ADMIN, "需要团队管理员或负责人权限"));
+
+        String body =
+                """
+                {
+                  "title": "x",
+                  "status": "TODO",
+                  "priority": "MEDIUM",
+                  "dueAt": "2026-06-01T12:00:00"
+                }
+                """;
+
+        mockMvc.perform(
+                        post("/api/teams/{teamId}/tasks", TEAM_ID)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.REQUIRE_ADMIN));
+    }
+
+    @Test
+    void createAssigneeNotTeamMember_returns60403() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(teamTaskService.createTask(eq(USER_ID), eq(TEAM_ID), any(TeamTaskRequest.class)))
+                .thenThrow(
+                        new BusinessException(
+                                ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER, "指派对象不是该团队成员"));
+
+        String body =
+                """
+                {
+                  "title": "x",
+                  "status": "TODO",
+                  "priority": "MEDIUM",
+                  "dueAt": "2026-06-01T12:00:00",
+                  "assigneeId": 99
+                }
+                """;
+
+        mockMvc.perform(
+                        post("/api/teams/{teamId}/tasks", TEAM_ID)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER))
+                .andExpect(jsonPath("$.message").value("指派对象不是该团队成员"));
+    }
+
+    @Test
+    void createValidationError_returns40000WithDetails() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        String body =
+                """
+                {
+                  "title": "",
+                  "status": "TODO",
+                  "priority": "MEDIUM",
+                  "dueAt": "2026-06-01T12:00:00"
+                }
+                """;
+
+        mockMvc.perform(
+                        post("/api/teams/{teamId}/tasks", TEAM_ID)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
+                .andExpect(jsonPath("$.message").value("参数校验失败"))
+                .andExpect(jsonPath("$.data.title").isNotEmpty());
+    }
+
+    @Test
+    void createUnreadableJson_returns40000() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        String body =
+                """
+                {
+                  "title": "x",
+                  "status": "NOT_A_STATUS",
+                  "priority": "MEDIUM",
+                  "dueAt": "2026-06-01T12:00:00"
+                }
+                """;
+
+        mockMvc.perform(
+                        post("/api/teams/{teamId}/tasks", TEAM_ID)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
+                .andExpect(jsonPath("$.message").value("参数格式不正确"));
+    }
+
+    @Test
+    void updateSuccess() throws Exception {
+        long taskId = 7L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        String body =
+                """
+                {
+                  "title": "改标题",
+                  "description": "d",
+                  "status": "IN_PROGRESS",
+                  "priority": "HIGH",
+                  "dueAt": "2026-07-01T10:00:00",
+                  "assigneeId": null
+                }
+                """;
+
+        mockMvc.perform(
+                        put("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("更新成功"));
+
+        verify(teamTaskService).updateTask(eq(USER_ID), eq(TEAM_ID), eq(taskId), any(TeamTaskRequest.class));
+    }
+
+    @Test
+    void updateNotAdmin_returns60302() throws Exception {
+        long taskId = 7L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doThrow(new BusinessException(ErrorCode.REQUIRE_ADMIN, "需要团队管理员或负责人权限"))
+                .when(teamTaskService)
+                .updateTask(eq(USER_ID), eq(TEAM_ID), eq(taskId), any(TeamTaskRequest.class));
+
+        String body =
+                """
+                {
+                  "title": "改标题",
+                  "description": "d",
+                  "status": "IN_PROGRESS",
+                  "priority": "HIGH",
+                  "dueAt": "2026-07-01T10:00:00",
+                  "assigneeId": null
+                }
+                """;
+
+        mockMvc.perform(
+                        put("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.REQUIRE_ADMIN));
+    }
+
+    @Test
+    void updateNotFound_returns60402() throws Exception {
+        long taskId = 404L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doThrow(new BusinessException(ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"))
+                .when(teamTaskService)
+                .updateTask(eq(USER_ID), eq(TEAM_ID), eq(taskId), any(TeamTaskRequest.class));
+
+        String body =
+                """
+                {
+                  "title": "改标题",
+                  "description": "d",
+                  "status": "IN_PROGRESS",
+                  "priority": "HIGH",
+                  "dueAt": "2026-07-01T10:00:00",
+                  "assigneeId": null
+                }
+                """;
+
+        mockMvc.perform(
+                        put("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND))
+                .andExpect(jsonPath("$.message").value("团队任务不存在"));
+    }
+
+    @Test
+    void updateAssigneeNotTeamMember_returns60403() throws Exception {
+        long taskId = 405L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doThrow(new BusinessException(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER, "指派对象不是该团队成员"))
+                .when(teamTaskService)
+                .updateTask(eq(USER_ID), eq(TEAM_ID), eq(taskId), any(TeamTaskRequest.class));
+
+        String body =
+                """
+                {
+                  "title": "改标题",
+                  "description": "d",
+                  "status": "IN_PROGRESS",
+                  "priority": "HIGH",
+                  "dueAt": "2026-07-01T10:00:00",
+                  "assigneeId": 99
+                }
+                """;
+
+        mockMvc.perform(
+                        put("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER));
+    }
+
+    @Test
+    void deleteSuccess() throws Exception {
+        long taskId = 8L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        mockMvc.perform(delete("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("删除成功"));
+
+        verify(teamTaskService).deleteTask(USER_ID, TEAM_ID, taskId);
+    }
+
+    @Test
+    void deleteNotAdmin_returns60302() throws Exception {
+        long taskId = 8L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doThrow(new BusinessException(ErrorCode.REQUIRE_ADMIN, "需要团队管理员或负责人权限"))
+                .when(teamTaskService)
+                .deleteTask(USER_ID, TEAM_ID, taskId);
+
+        mockMvc.perform(delete("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.REQUIRE_ADMIN));
+    }
+
+    @Test
+    void deleteNotFound_returns60402() throws Exception {
+        long taskId = 404L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doThrow(new BusinessException(ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"))
+                .when(teamTaskService)
+                .deleteTask(USER_ID, TEAM_ID, taskId);
+
+        mockMvc.perform(delete("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND))
+                .andExpect(jsonPath("$.message").value("团队任务不存在"));
     }
 
     private static TeamTaskVO sampleVo(long id, String title) {

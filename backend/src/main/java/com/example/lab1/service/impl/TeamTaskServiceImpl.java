@@ -6,6 +6,7 @@ import com.example.lab1.dto.TeamTaskVO;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.exception.BusinessException;
+import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.TeamPermissionService;
 import com.example.lab1.service.TeamTaskService;
@@ -19,11 +20,15 @@ import org.springframework.stereotype.Service;
 public class TeamTaskServiceImpl implements TeamTaskService {
 
     private final TeamTaskRepository teamTaskRepository;
+    private final TeamMemberRepository teamMemberRepository;
     private final TeamPermissionService teamPermissionService;
 
     public TeamTaskServiceImpl(
-            TeamTaskRepository teamTaskRepository, TeamPermissionService teamPermissionService) {
+            TeamTaskRepository teamTaskRepository,
+            TeamMemberRepository teamMemberRepository,
+            TeamPermissionService teamPermissionService) {
         this.teamTaskRepository = teamTaskRepository;
+        this.teamMemberRepository = teamMemberRepository;
         this.teamPermissionService = teamPermissionService;
     }
 
@@ -49,12 +54,40 @@ public class TeamTaskServiceImpl implements TeamTaskService {
 
     @Override
     public long createTask(long userId, long teamId, TeamTaskRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        teamPermissionService.requireAdmin(teamId, userId);
+        requireAssigneeInTeamIfPresent(teamId, request.getAssigneeId());
+
+        TeamTask entity = new TeamTask();
+        entity.setTeamId(teamId);
+        entity.setCreatorId(userId);
+        entity.setAssigneeId(request.getAssigneeId());
+        entity.setTitle(request.getTitle());
+        entity.setDescription(request.getDescription());
+        entity.setStatus(request.getStatus());
+        entity.setPriority(request.getPriority());
+        entity.setDueAt(request.getDueAt());
+        return teamTaskRepository.save(entity).getId();
     }
 
     @Override
     public void updateTask(long userId, long teamId, long taskId, TeamTaskRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        teamPermissionService.requireAdmin(teamId, userId);
+        requireAssigneeInTeamIfPresent(teamId, request.getAssigneeId());
+
+        TeamTask task =
+                teamTaskRepository
+                        .findByIdAndTeamId(taskId, teamId)
+                        .orElseThrow(
+                                () ->
+                                        new BusinessException(
+                                                ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
+        task.setTitle(request.getTitle());
+        task.setDescription(request.getDescription());
+        task.setStatus(request.getStatus());
+        task.setPriority(request.getPriority());
+        task.setDueAt(request.getDueAt());
+        task.setAssigneeId(request.getAssigneeId());
+        teamTaskRepository.save(task);
     }
 
     @Override
@@ -65,6 +98,29 @@ public class TeamTaskServiceImpl implements TeamTaskService {
 
     @Override
     public void deleteTask(long userId, long teamId, long taskId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        teamPermissionService.requireAdmin(teamId, userId);
+        TeamTask task =
+                teamTaskRepository
+                        .findByIdAndTeamId(taskId, teamId)
+                        .orElseThrow(
+                                () ->
+                                        new BusinessException(
+                                                ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
+        teamTaskRepository.delete(task);
+    }
+
+    /**
+     * 若请求中指定了负责人，则校验其必须为该团队成员；{@code assigneeId == null} 表示不指派。
+     */
+    private void requireAssigneeInTeamIfPresent(long teamId, Long assigneeId) {
+        if (assigneeId == null) {
+            return;
+        }
+        teamMemberRepository
+                .findByTeamIdAndUserId(teamId, assigneeId)
+                .orElseThrow(
+                        () ->
+                                new BusinessException(
+                                        ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER, "指派对象不是该团队成员"));
     }
 }

@@ -30,6 +30,8 @@ public final class ErrorCode {
     public static final int TEAM_NOT_FOUND    = 60401;
     /** 团队任务不存在 */
     public static final int TEAM_TASK_NOT_FOUND = 60402;
+    /** 指派的负责人不是该团队成员 */
+    public static final int ASSIGNEE_NOT_TEAM_MEMBER = 60403;
 
     private ErrorCode() {}
 }

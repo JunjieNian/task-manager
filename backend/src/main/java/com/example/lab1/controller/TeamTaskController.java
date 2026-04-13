@@ -57,7 +57,9 @@ public class TeamTaskController {
     public Result<Map<String, Long>> create(
             @PathVariable long teamId,
             @Valid @RequestBody TeamTaskRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        long newId = teamTaskService.createTask(userId, teamId, request);
+        return Result.success("创建成功", Map.of("id", newId));
     }
 
     /** PUT /api/teams/{teamId}/tasks/{taskId} */
@@ -66,7 +68,9 @@ public class TeamTaskController {
             @PathVariable long teamId,
             @PathVariable long taskId,
             @Valid @RequestBody TeamTaskRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        teamTaskService.updateTask(userId, teamId, taskId, request);
+        return Result.success("更新成功", null);
     }
 
     /** PATCH /api/teams/{teamId}/tasks/{taskId}/status */
@@ -81,6 +85,8 @@ public class TeamTaskController {
     /** DELETE /api/teams/{teamId}/tasks/{taskId} */
     @DeleteMapping("/{taskId}")
     public Result<Void> delete(@PathVariable long teamId, @PathVariable long taskId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        teamTaskService.deleteTask(userId, teamId, taskId);
+        return Result.success("删除成功", null);
     }
 }

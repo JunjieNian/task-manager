@@ -3,17 +3,20 @@ package com.example.lab1.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.lab1.common.ErrorCode;
+import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.TeamTaskVO;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
+import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.TeamTaskServiceImpl;
 import java.time.LocalDateTime;
@@ -35,6 +38,9 @@ class TeamTaskServiceImplTest {
 
     @Mock
     private TeamTaskRepository teamTaskRepository;
+
+    @Mock
+    private TeamMemberRepository teamMemberRepository;
 
     @Mock
     private TeamPermissionService teamPermissionService;
@@ -120,6 +126,203 @@ class TeamTaskServiceImplTest {
                 () -> teamTaskService.getTask(USER_ID, TEAM_ID, TASK_ID));
 
         verify(teamTaskRepository, never()).findByIdAndTeamId(anyLong(), anyLong());
+    }
+
+    @Test
+    void createTask_admin_persistsAndReturnsId() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(teamTaskRepository.save(any(TeamTask.class)))
+                .thenAnswer(
+                        inv -> {
+                            TeamTask t = inv.getArgument(0);
+                            t.setId(200L);
+                            return t;
+                        });
+
+        long id = teamTaskService.createTask(USER_ID, TEAM_ID, sampleRequest(null));
+
+        assertEquals(200L, id);
+        verify(teamMemberRepository, never()).findByTeamIdAndUserId(anyLong(), anyLong());
+        verify(teamTaskRepository).save(any(TeamTask.class));
+    }
+
+    @Test
+    void createTask_withAssignee_checksTeamMembership() {
+        long assigneeUserId = 5L;
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, assigneeUserId))
+                .thenReturn(Optional.of(new TeamMember()));
+        when(teamTaskRepository.save(any(TeamTask.class)))
+                .thenAnswer(
+                        inv -> {
+                            TeamTask t = inv.getArgument(0);
+                            t.setId(201L);
+                            return t;
+                        });
+
+        TeamTaskRequest req = sampleRequest(assigneeUserId);
+        long id = teamTaskService.createTask(USER_ID, TEAM_ID, req);
+
+        assertEquals(201L, id);
+        verify(teamMemberRepository).findByTeamIdAndUserId(TEAM_ID, assigneeUserId);
+    }
+
+    @Test
+    void createTask_assigneeNotInTeam_throws() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 99L)).thenReturn(Optional.empty());
+
+        BusinessException ex =
+                assertThrows(
+                        BusinessException.class,
+                        () -> teamTaskService.createTask(USER_ID, TEAM_ID, sampleRequest(99L)));
+
+        assertEquals(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER, ex.getCode());
+        verify(teamTaskRepository, never()).save(any(TeamTask.class));
+    }
+
+    @Test
+    void createTask_notAdmin_throwsBeforeSave() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID))
+                .thenThrow(new BusinessException(ErrorCode.REQUIRE_ADMIN, "需要团队管理员或负责人权限"));
+
+        assertThrows(
+                BusinessException.class,
+                () -> teamTaskService.createTask(USER_ID, TEAM_ID, sampleRequest(null)));
+
+        verify(teamTaskRepository, never()).save(any(TeamTask.class));
+    }
+
+    @Test
+    void updateTask_admin_updatesAndSaves() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        TeamTask existing = sampleTask(TASK_ID, "旧标题");
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+        when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TeamTaskRequest req = sampleRequest(null);
+        req.setTitle("新标题");
+        req.setStatus(TeamTask.Status.IN_PROGRESS);
+
+        teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+        assertEquals("新标题", existing.getTitle());
+        assertEquals(TeamTask.Status.IN_PROGRESS, existing.getStatus());
+        verify(teamTaskRepository).save(existing);
+    }
+
+    @Test
+    void updateTask_withAssignee_checksTeamMembership() {
+        long assigneeUserId = 5L;
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        TeamTask existing = sampleTask(TASK_ID, "旧标题");
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+        when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, assigneeUserId))
+                .thenReturn(Optional.of(new TeamMember()));
+        when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TeamTaskRequest req = sampleRequest(assigneeUserId);
+        req.setTitle("新标题");
+
+        teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+        assertEquals(assigneeUserId, existing.getAssigneeId());
+        verify(teamMemberRepository).findByTeamIdAndUserId(TEAM_ID, assigneeUserId);
+        verify(teamTaskRepository).save(existing);
+    }
+
+    @Test
+    void updateTask_assigneeNotInTeam_throwsAndDoesNotSave() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 99L)).thenReturn(Optional.empty());
+
+        BusinessException ex =
+                assertThrows(
+                        BusinessException.class,
+                        () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, sampleRequest(99L)));
+
+        assertEquals(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER, ex.getCode());
+        verify(teamTaskRepository, never()).findByIdAndTeamId(anyLong(), anyLong());
+        verify(teamTaskRepository, never()).save(any(TeamTask.class));
+    }
+
+    @Test
+    void updateTask_notAdmin_doesNotQueryOrSave() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID))
+                .thenThrow(new BusinessException(ErrorCode.REQUIRE_ADMIN, "需要团队管理员或负责人权限"));
+
+        assertThrows(
+                BusinessException.class,
+                () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, sampleRequest(null)));
+
+        verify(teamTaskRepository, never()).findByIdAndTeamId(anyLong(), anyLong());
+        verify(teamTaskRepository, never()).save(any(TeamTask.class));
+    }
+
+    @Test
+    void updateTask_notFound_throws() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+        BusinessException ex =
+                assertThrows(
+                        BusinessException.class,
+                        () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, sampleRequest(null)));
+
+        assertEquals(ErrorCode.TEAM_TASK_NOT_FOUND, ex.getCode());
+    }
+
+    @Test
+    void deleteTask_admin_deletes() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        TeamTask existing = sampleTask(TASK_ID, "待删");
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+
+        teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
+
+        verify(teamTaskRepository).delete(existing);
+    }
+
+    @Test
+    void deleteTask_notAdmin_doesNotQueryOrDelete() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID))
+                .thenThrow(new BusinessException(ErrorCode.REQUIRE_ADMIN, "需要团队管理员或负责人权限"));
+
+        assertThrows(
+                BusinessException.class,
+                () -> teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID));
+
+        verify(teamTaskRepository, never()).findByIdAndTeamId(anyLong(), anyLong());
+        verify(teamTaskRepository, never()).delete(any(TeamTask.class));
+    }
+
+    @Test
+    void deleteTask_notFound_throws() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+        assertThrows(
+                BusinessException.class,
+                () -> teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID));
+
+        verify(teamTaskRepository, never()).delete(any(TeamTask.class));
+    }
+
+    private static TeamMember adminMember() {
+        TeamMember m = new TeamMember();
+        m.setRole(TeamRole.ADMIN);
+        return m;
+    }
+
+    private static TeamTaskRequest sampleRequest(Long assigneeId) {
+        TeamTaskRequest r = new TeamTaskRequest();
+        r.setTitle("新");
+        r.setDescription(null);
+        r.setStatus(TeamTask.Status.TODO);
+        r.setPriority(TeamTask.Priority.MEDIUM);
+        r.setDueAt(LocalDateTime.of(2026, 8, 1, 12, 0));
+        r.setAssigneeId(assigneeId);
+        return r;
     }
 
     private static TeamTask sampleTask(long id, String title) {

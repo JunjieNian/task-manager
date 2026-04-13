@@ -158,6 +158,19 @@ Authorization: Bearer <token>
 }
 ```
 
+### 3.4 Lab2 扩展业务错误码（团队相关）
+
+| code | 含义 | 说明 |
+|---|---|---|
+| 60301 | 不是团队成员 | 无权访问该团队资源 |
+| 60302 | 需要 Admin 或 Owner | 写操作（创建/完整更新/删除团队任务等） |
+| 60303 | 需要 Owner | 仅负责人可执行的操作 |
+| 60304 | 非任务负责人 | 仅状态 PATCH 等场景 |
+| 60401 | 团队不存在 | 团队主键无效 |
+| 60402 | 团队任务不存在 | `taskId` 与 `teamId` 不匹配或记录不存在 |
+| 60403 | 指派对象不是该团队成员 | 创建/更新时 `assigneeId` 非空但不在该团队 |
+| 60901 | 已是团队成员 | 重复添加成员 |
+
 ---
 
 ## 4. 数据模型说明
@@ -779,6 +792,77 @@ Authorization: Bearer <token>
 
 ---
 
+## 6.6 团队任务：创建、完整更新、删除（Lab2，Admin/Owner）
+
+以下接口路径前缀均为 `/api/teams/{teamId}/tasks`，需登录；**写操作**需当前用户在该团队为 **Admin 或 Owner**（否则 `code = 60302`）。
+
+### 6.6.1 创建团队任务
+
+- 方法：`POST`
+- 路径：`/api/teams/{teamId}/tasks`
+- 是否需要认证：是
+
+### 请求体（`TeamTaskRequest`）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| title | string | 是 | 标题，≤100 字符 |
+| description | string | 否 | 描述，≤2000 字符 |
+| status | string | 是 | `TODO` / `IN_PROGRESS` / `DONE` |
+| priority | string | 是 | `LOW` / `MEDIUM` / `HIGH` |
+| dueAt | string | 是 | ISO-8601 本地时间，如 `2026-06-01T12:00:00` |
+| assigneeId | number | 否 | 负责人用户 ID；不传或 `null` 表示不指派；若指定则该用户须已是团队成员（否则 `code = 60403`） |
+
+### 成功响应
+
+服务端将 `creatorId` 设为当前登录用户，并返回新任务主键：
+
+```json
+{
+  "code": 0,
+  "message": "创建成功",
+  "data": { "id": 1 }
+}
+```
+
+### 6.6.2 完整更新团队任务
+
+- 方法：`PUT`
+- 路径：`/api/teams/{teamId}/tasks/{taskId}`
+- 是否需要认证：是
+
+请求体同 6.6.1。为**全量覆盖**：`assigneeId` 可为 `null` 以取消指派。任务不存在或不在该团队下时 `code = 60402`。
+
+### 成功响应
+
+```json
+{
+  "code": 0,
+  "message": "更新成功",
+  "data": null
+}
+```
+
+### 6.6.3 删除团队任务
+
+- 方法：`DELETE`
+- 路径：`/api/teams/{teamId}/tasks/{taskId}`
+- 是否需要认证：是
+
+不存在时 `code = 60402`。
+
+### 成功响应
+
+```json
+{
+  "code": 0,
+  "message": "删除成功",
+  "data": null
+}
+```
+
+---
+
 ## 7. 接口鉴权规则汇总
 
 | 接口 | 是否需要登录 |
@@ -791,6 +875,11 @@ Authorization: Bearer <token>
 | POST /api/tasks | 是 |
 | PUT /api/tasks/{id} | 是 |
 | DELETE /api/tasks/{id} | 是 |
+| GET /api/teams/{teamId}/tasks | 是 |
+| GET /api/teams/{teamId}/tasks/{taskId} | 是 |
+| POST /api/teams/{teamId}/tasks | 是（Admin/Owner） |
+| PUT /api/teams/{teamId}/tasks/{taskId} | 是（Admin/Owner） |
+| DELETE /api/teams/{teamId}/tasks/{taskId} | 是（Admin/Owner） |
 
 ---
 
@@ -896,3 +985,8 @@ Authorization: Bearer <token>
 | Task | POST | /api/tasks | 创建任务 |
 | Task | PUT | /api/tasks/{id} | 更新任务 |
 | Task | DELETE | /api/tasks/{id} | 删除任务 |
+| TeamTask | GET | /api/teams/{teamId}/tasks | 团队任务列表 |
+| TeamTask | GET | /api/teams/{teamId}/tasks/{taskId} | 团队任务详情 |
+| TeamTask | POST | /api/teams/{teamId}/tasks | 创建团队任务（Admin/Owner） |
+| TeamTask | PUT | /api/teams/{teamId}/tasks/{taskId} | 完整更新团队任务（Admin/Owner） |
+| TeamTask | DELETE | /api/teams/{teamId}/tasks/{taskId} | 删除团队任务（Admin/Owner） |
