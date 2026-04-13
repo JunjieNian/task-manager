@@ -6,6 +6,4 @@
 
 <script setup>
 // TODO: Lab2 — 实现团队空间页面
-// import { useTeamStore } from '@/stores/team'
-// import { useRoute } from 'vue-router'
 </script>

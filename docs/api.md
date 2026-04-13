@@ -74,11 +74,8 @@
 ### 2.4 鉴权方式
 采用 JWT 方案。
 
-对于需要登录后访问的接口，请在请求头中携带：
-
-```http
-Authorization: Bearer <token>
-```
+- **浏览器（推荐）**：登录成功后，服务端通过 **`Set-Cookie`** 下发 **HttpOnly** Cookie（名称 `access_token`，`Path=/api`），后续同站请求 **`/api/**`** 由浏览器自动携带；**不得**将 JWT 写入 `localStorage` / `sessionStorage`（见安全规范 G.WST.01）。
+- **API 客户端 / 调试**：可在请求头中携带 `Authorization: Bearer <token>`，与 Cookie 二选一即可（过滤器优先读取 `Authorization`）。
 
 ### 2.5 统一响应格式
 所有接口统一返回如下 JSON 结构：
@@ -320,7 +317,7 @@ Content-Type: application/json
 ## 5.2 用户登录
 
 ### 接口说明
-使用用户名和密码登录，成功后返回 token。
+使用用户名和密码登录。成功后 JWT **不放在响应体 JSON 中**，而通过 **`Set-Cookie`**（HttpOnly、`Path=/api`）下发；响应体 `data` 仅包含 `tokenType` 与 `user` 信息。
 
 ### 请求信息
 - 方法：`POST`
@@ -348,12 +345,15 @@ Content-Type: application/json
 | password | string | 是 | 密码 |
 
 ### 成功响应
+HTTP 响应头包含 `Set-Cookie: access_token=...`（属性含 `HttpOnly`、`Path=/api`、`SameSite=Lax`；HTTPS 环境下可含 `Secure`）。
+
+响应体示例：
+
 ```json
 {
   "code": 0,
   "message": "登录成功",
   "data": {
-    "token": "jwt-token-string",
     "tokenType": "Bearer",
     "user": {
       "id": 1,
@@ -367,8 +367,7 @@ Content-Type: application/json
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| token | string | JWT 令牌 |
-| tokenType | string | 固定为 `Bearer` |
+| tokenType | string | 固定为 `Bearer`（表示鉴权方式；令牌本体仅在 Cookie 中） |
 | user | object | 当前登录用户信息 |
 
 ### 失败场景
@@ -386,17 +385,16 @@ Content-Type: application/json
 ## 5.3 获取当前登录用户信息
 
 ### 接口说明
-用于页面刷新后恢复登录状态，校验 token 是否有效，并返回当前登录用户信息。
+用于页面刷新后恢复登录状态：浏览器应 **携带 Cookie**（`withCredentials` / 同源 Cookie）；服务端校验 JWT 后返回当前用户。
 
 ### 请求信息
 - 方法：`GET`
 - 路径：`/api/auth/me`
 - 是否需要认证：是
 
-### 请求头
-```http
-Authorization: Bearer <token>
-```
+### 请求头（任选其一）
+- 浏览器：依赖 **Cookie** `access_token`（自动携带，无需手写请求头）。
+- 或：`Authorization: Bearer <token>`（与 Cookie 二选一即可）。
 
 ### 请求参数
 无
@@ -425,16 +423,21 @@ Authorization: Bearer <token>
 
 ---
 
-## 5.4 登出说明
+## 5.4 用户登出
 
-Lab1 阶段不强制要求后端提供登出接口。
+### 接口说明
+清除服务端下发的访问令牌 Cookie，使后续请求不再携带有效 JWT。
 
-推荐前端实现方式：
-- 清除本地保存的 token
-- 清除本地用户信息
-- 跳转到登录页
+### 请求信息
+- 方法：`POST`
+- 路径：`/api/auth/logout`
+- 是否需要认证：否（允许未携带有效 Cookie 时调用，用于幂等清除）
 
-若后续扩展黑名单 token 机制，可增加登出接口。
+### 成功响应
+响应头通过 `Set-Cookie` 将 `access_token` 置空并使 Cookie 失效；响应体为统一 `Result` 成功结构。
+
+### 前端配合
+清除本地展示用用户信息，跳转登录页。若后续扩展服务端 token 黑名单，可在此接口中追加逻辑。
 
 ---
 
@@ -994,6 +997,7 @@ HTTP 状态码与 `BusinessExceptionHttpStatusMapper` 一致（如 `60301`/`6030
 |---|---|
 | POST /api/auth/register | 否 |
 | POST /api/auth/login | 否 |
+| POST /api/auth/logout | 否 |
 | GET /api/auth/me | 是 |
 | GET /api/tasks | 是 |
 | GET /api/tasks/{id} | 是 |
@@ -1106,7 +1110,8 @@ HTTP 状态码与 `BusinessExceptionHttpStatusMapper` 一致（如 `60301`/`6030
 | 模块 | 方法 | 路径 | 说明 |
 |---|---|---|---|
 | Auth | POST | /api/auth/register | 用户注册 |
-| Auth | POST | /api/auth/login | 用户登录 |
+| Auth | POST | /api/auth/login | 用户登录（JWT 见 Set-Cookie） |
+| Auth | POST | /api/auth/logout | 登出（清除 Cookie） |
 | Auth | GET | /api/auth/me | 获取当前登录用户 |
 | Task | GET | /api/tasks | 获取任务列表 |
 | Task | GET | /api/tasks/{id} | 获取任务详情 |

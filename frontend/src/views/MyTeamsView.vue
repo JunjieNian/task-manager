@@ -6,5 +6,4 @@
 
 <script setup>
 // TODO: Lab2 — 实现团队列表页面
-// import { useTeamStore } from '@/stores/team'
 </script>

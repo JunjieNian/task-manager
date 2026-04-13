@@ -59,7 +59,7 @@
 
   router.beforeEach((to, from, next) => {
     const authStore = useAuthStore()
-    const isLogin = !!authStore.token
+    const isLogin = !!authStore.userInfo
 
     if (to.meta.requiresAuth && !isLogin) {
       next('/login')

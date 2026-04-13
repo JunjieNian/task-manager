@@ -4,11 +4,13 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import javax.crypto.SecretKey;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 /**
  * JWT 工具类：生成、解析、校验 token。
@@ -24,6 +26,11 @@ public class JwtUtil {
         // 使用配置中的 secret 字符串生成签名密钥（要求 secret 长度至少 32 字节）
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expiration = expiration;
+    }
+
+    /** JWT 有效期（毫秒），与 {@link #generateToken} 中 {@code expiration} 一致。 */
+    public long getExpirationMillis() {
+        return expiration;
     }
 
     /**

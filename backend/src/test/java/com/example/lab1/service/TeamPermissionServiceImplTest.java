@@ -13,12 +13,14 @@ import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.TeamPermissionServiceImpl;
-import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.Optional;
 
 /** {@link TeamPermissionServiceImpl} 单元测试（并行开发期不依赖数据库）。 */
 @ExtendWith(MockitoExtension.class)

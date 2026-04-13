@@ -1,17 +1,23 @@
 package com.example.lab1.dto;
 
 import com.example.lab1.entity.Task;
+
 import com.fasterxml.jackson.annotation.JsonFormat;
-import java.time.LocalDateTime;
+
 import lombok.Getter;
 import lombok.Setter;
+
+import java.io.Serializable;
+import java.time.LocalDateTime;
 
 /**
  * 返回给前端的任务视图，对应 api.md §4.2，不包含 {@code userId}。
  */
 @Getter
 @Setter
-public class TaskVO {
+public class TaskVO implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private Long id;
     private String title;

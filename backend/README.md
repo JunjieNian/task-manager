@@ -168,8 +168,9 @@ server:
 
 当前行为：
 
-- `/api/auth/register`、`/api/auth/login` 放行
+- `/api/auth/register`、`/api/auth/login`、`POST /api/auth/logout` 放行
 - **其余 `/api/**` 路径**（含 `/api/tasks/**`、`/api/teams/**`、`/api/my-tasks`、`/api/auth/me` 等）需要认证
+- 浏览器侧 JWT 推荐使用登录接口返回的 **HttpOnly Cookie**（`access_token`，`Path=/api`）；`JwtFilter` 同时支持 `Authorization: Bearer` 供调试
 - 未登录访问受保护接口时，返回 **401** 与统一 JSON 错误体（`code = 40100`）；已登录但 Spring Security 拒绝时 **403**（`code = 40300`）；业务异常见 `BusinessExceptionHttpStatusMapper`
 - 当前用户 ID 从 JWT / `SecurityContext` 解析（`SecurityContextCurrentUserIdProvider`）；测试可使用 `mock-user` profile 替换 `CurrentUserIdProvider`
 

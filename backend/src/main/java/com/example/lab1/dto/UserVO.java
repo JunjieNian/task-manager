@@ -1,6 +1,7 @@
 package com.example.lab1.dto;
 
 import com.example.lab1.entity.User;
+
 import lombok.Getter;
 import lombok.Setter;
 

@@ -6,12 +6,14 @@ import com.example.lab1.entity.TeamTask;
 import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.MyTaskQueryService;
+
+import org.springframework.stereotype.Service;
+
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.springframework.stereotype.Service;
 
 /**
  * {@link MyTaskQueryService} 实现：按 {@code team_tasks.assignee_id} 聚合当前用户被指派的团队任务，

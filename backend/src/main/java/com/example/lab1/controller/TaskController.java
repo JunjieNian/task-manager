@@ -7,8 +7,9 @@ import com.example.lab1.dto.TaskVO;
 import com.example.lab1.entity.Task;
 import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.TaskService;
+
 import jakarta.validation.Valid;
-import java.util.Map;
+
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
 
 /**
  * 个人任务 REST 接口，与 api.md §6 一致。

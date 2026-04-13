@@ -1,6 +1,7 @@
 package com.example.lab1.exception;
 
 import com.example.lab1.common.ErrorCode;
+
 import org.springframework.http.HttpStatus;
 
 /**

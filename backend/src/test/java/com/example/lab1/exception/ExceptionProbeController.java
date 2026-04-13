@@ -2,11 +2,15 @@ package com.example.lab1.exception;
 
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TeamTaskRequest;
+
 import io.jsonwebtoken.JwtException;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+
 import lombok.Getter;
 import lombok.Setter;
+
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -69,7 +73,8 @@ class ExceptionProbeController {
 
     @GetMapping("/generic")
     void generic() {
-        throw new RuntimeException("probe");
+        throw new IllegalStateException(
+                "GlobalExceptionHandler probe: simulated unexpected failure");
     }
 
     @PostMapping("/valid-body")

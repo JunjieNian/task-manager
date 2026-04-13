@@ -1,38 +1,40 @@
 import { defineStore } from 'pinia'
-import { login, register, getMe } from '@/api/auth'
+import { login, register, getMe, logout as logoutApi } from '@/api/auth'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    token: localStorage.getItem('token') || '',
+    /** 当前用户信息；登录态以本字段为准（JWT 仅存 HttpOnly Cookie，不存 localStorage） */
     userInfo: null
   }),
 
   actions: {
-    // 登录
     async login(userData) {
       const res = await login(userData)
-      this.token = res.data.token
-      localStorage.setItem('token', this.token)
-      await this.fetchMe()
+      this.userInfo = res.data.user
     },
 
-    // 注册
     async register(userData) {
       await register(userData)
     },
 
-    // 获取用户信息
+    /** 恢复会话：依赖 Cookie，无需本地 token */
     async fetchMe() {
-      if (!this.token) return
-      const res = await getMe()
-      this.userInfo = res.data
+      try {
+        const res = await getMe()
+        this.userInfo = res.data
+      } catch {
+        this.userInfo = null
+      }
     },
 
-    // 退出登录
-    logout() {
-      this.token = ''
+    /** 登出：请求后端清除 HttpOnly Cookie，并清空本地用户状态 */
+    async logout() {
+      try {
+        await logoutApi()
+      } catch {
+        /* 网络失败仍清空本地展示态 */
+      }
       this.userInfo = null
-      localStorage.removeItem('token')
     }
   }
 })

@@ -29,11 +29,11 @@ import { useAuthStore } from '@/stores/auth'
 const router = useRouter()
 const authStore = useAuthStore()
 
-const isLoggedIn = computed(() => !!authStore.token)
+const isLoggedIn = computed(() => !!authStore.userInfo)
 const username = computed(() => authStore.userInfo?.username || '当前用户')
 
 async function handleLogout() {
-  authStore.logout()
+  await authStore.logout()
   ElMessage.success('已退出登录')
   await router.replace('/login')
 }

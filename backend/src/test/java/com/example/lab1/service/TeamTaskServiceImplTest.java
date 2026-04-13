@@ -18,26 +18,28 @@ import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.TeamTaskVO;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
-import com.example.lab1.exception.BusinessException;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.entity.User;
+import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
 import com.example.lab1.service.impl.TeamTaskServiceImpl;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * {@link TeamTaskServiceImpl} 单元测试（Mock 仓储与权限，不连库）。

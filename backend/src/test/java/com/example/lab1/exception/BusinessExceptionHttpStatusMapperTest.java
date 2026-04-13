@@ -3,6 +3,7 @@ package com.example.lab1.exception;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.example.lab1.common.ErrorCode;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 

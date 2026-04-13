@@ -2,9 +2,9 @@ package com.example.lab1.exception;
 
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.common.Result;
+
 import io.jsonwebtoken.JwtException;
-import java.util.HashMap;
-import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -14,6 +14,9 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * 统一异常处理器，将各类异常转换为 api.md 约定的 {@link Result} 格式。

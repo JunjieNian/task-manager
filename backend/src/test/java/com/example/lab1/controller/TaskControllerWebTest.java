@@ -1,5 +1,6 @@
 package com.example.lab1.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -13,19 +14,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import static org.hamcrest.Matchers.nullValue;
-
+import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.PageResult;
 import com.example.lab1.dto.TaskRequest;
 import com.example.lab1.dto.TaskVO;
 import com.example.lab1.entity.Task;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.exception.GlobalExceptionHandler;
-import com.example.lab1.common.ErrorCode;
 import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.TaskService;
-import java.time.LocalDateTime;
-import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -34,6 +32,9 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 任务接口 Web 层契约与全局异常处理联调（不连真实数据库）。

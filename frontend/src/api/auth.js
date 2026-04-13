@@ -14,3 +14,8 @@ export function register(data) {
 export function getMe() {
   return request.get('/auth/me')
 }
+
+// 登出（清除 HttpOnly Cookie）
+export function logout() {
+  return request.post('/auth/logout')
+}

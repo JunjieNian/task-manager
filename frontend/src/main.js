@@ -15,13 +15,7 @@ async function bootstrap() {
   app.use(pinia)
 
   const authStore = useAuthStore()
-  if (authStore.token) {
-    try {
-      await authStore.fetchMe()
-    } catch {
-      authStore.logout()
-    }
-  }
+  await authStore.fetchMe()
 
   app.use(router)
   app.use(ElementPlus)

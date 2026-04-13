@@ -12,12 +12,14 @@ import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
 import com.example.lab1.service.TeamPermissionService;
 import com.example.lab1.service.TeamTaskService;
+
+import org.springframework.stereotype.Service;
+
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.springframework.stereotype.Service;
 
 /**
  * {@link TeamTaskService} 实现。
