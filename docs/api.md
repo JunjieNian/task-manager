@@ -927,6 +927,45 @@ Authorization: Bearer <token>
 }
 ```
 
+### 6.6.6 我的任务（跨团队聚合）
+
+- 方法：`GET`
+- 路径：`/api/my-tasks`
+- 是否需要认证：是
+- **数据范围**：仅包含 `team_tasks.assignee_id` 等于**当前用户**的记录。创建/更新团队任务时在请求体中正确设置 `assigneeId` 后，被指派的成员即可在本接口看到对应任务（见 **6.6.2 / 6.6.3**）。
+- **排序**：按 `dueAt` 升序，同截止时间再按任务 `id` 升序。
+- 成功时 `data` 为 `MyTaskItemVO` 数组；无指派任务时为空数组。
+
+#### `MyTaskItemVO`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| taskId | number | 团队任务主键 |
+| teamId | number | 来源团队 id |
+| teamName | string \| null | 团队名称；团队记录不存在时为 `null` |
+| title | string | 标题 |
+| status | string | `TODO` / `IN_PROGRESS` / `DONE` |
+| priority | string | `LOW` / `MEDIUM` / `HIGH` |
+| dueAt | string | `yyyy-MM-dd HH:mm:ss` |
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": [
+    {
+      "taskId": 1,
+      "teamId": 100,
+      "teamName": "示例团队",
+      "title": "任务标题",
+      "status": "TODO",
+      "priority": "MEDIUM",
+      "dueAt": "2026-06-01 12:00:00"
+    }
+  ]
+}
+```
+
 ---
 
 ## 7. 接口鉴权规则汇总
@@ -941,6 +980,7 @@ Authorization: Bearer <token>
 | POST /api/tasks | 是 |
 | PUT /api/tasks/{id} | 是 |
 | DELETE /api/tasks/{id} | 是 |
+| GET /api/my-tasks | 是 |
 | GET /api/teams/{teamId}/tasks | 是 |
 | GET /api/teams/{teamId}/tasks/{taskId} | 是 |
 | POST /api/teams/{teamId}/tasks | 是（Admin/Owner） |
@@ -1052,6 +1092,7 @@ Authorization: Bearer <token>
 | Task | POST | /api/tasks | 创建任务 |
 | Task | PUT | /api/tasks/{id} | 更新任务 |
 | Task | DELETE | /api/tasks/{id} | 删除任务 |
+| MyTask | GET | /api/my-tasks | 跨团队「我的任务」（assignee 为当前用户） |
 | TeamTask | GET | /api/teams/{teamId}/tasks | 团队任务列表 |
 | TeamTask | GET | /api/teams/{teamId}/tasks/{taskId} | 团队任务详情 |
 | TeamTask | POST | /api/teams/{teamId}/tasks | 创建团队任务（Admin/Owner） |

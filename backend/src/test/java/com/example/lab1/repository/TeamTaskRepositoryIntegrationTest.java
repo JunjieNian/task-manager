@@ -85,6 +85,20 @@ class TeamTaskRepositoryIntegrationTest {
         assertThat(sorted).extracting(TeamTask::getTitle).containsExactly("先插入", "后插入");
     }
 
+    /** 与「我的任务」一致：按 assignee 查询且排序与团队列表约定相同。 */
+    @Test
+    void findByAssigneeIdOrderByDueAtAscIdAsc_returnsOnlyTasksForAssignee() {
+        long assignee = 7L;
+        long otherAssignee = 8L;
+        persistTaskWithAssignee(100L, "A", assignee, LocalDateTime.of(2026, 3, 1, 12, 0));
+        persistTaskWithAssignee(100L, "B", otherAssignee, LocalDateTime.of(2026, 2, 1, 12, 0));
+        persistTaskWithAssignee(100L, "C", assignee, LocalDateTime.of(2026, 4, 1, 12, 0));
+
+        List<TeamTask> mine = teamTaskRepository.findByAssigneeIdOrderByDueAtAscIdAsc(assignee);
+
+        assertThat(mine).extracting(TeamTask::getTitle).containsExactly("A", "C");
+    }
+
     private TeamTask persistTask(long teamId, String title) {
         TeamTask t = new TeamTask();
         t.setTeamId(teamId);
@@ -103,6 +117,19 @@ class TeamTaskRepositoryIntegrationTest {
         t.setTeamId(teamId);
         t.setCreatorId(CREATOR_ID);
         t.setAssigneeId(null);
+        t.setTitle(title);
+        t.setDescription(null);
+        t.setStatus(TeamTask.Status.TODO);
+        t.setPriority(TeamTask.Priority.MEDIUM);
+        t.setDueAt(dueAt);
+        return teamTaskRepository.save(t);
+    }
+
+    private TeamTask persistTaskWithAssignee(long teamId, String title, long assigneeId, LocalDateTime dueAt) {
+        TeamTask t = new TeamTask();
+        t.setTeamId(teamId);
+        t.setCreatorId(CREATOR_ID);
+        t.setAssigneeId(assigneeId);
         t.setTitle(title);
         t.setDescription(null);
         t.setStatus(TeamTask.Status.TODO);

@@ -32,4 +32,9 @@ public interface TeamTaskRepository extends JpaRepository<TeamTask, Long> {
      * 查询分配给指定用户的全部团队任务，用于「我的任务」聚合视图。
      */
     List<TeamTask> findByAssigneeId(Long assigneeId);
+
+    /**
+     * 同 {@link #findByAssigneeId(Long)}，按截止时间升序、主键升序，与团队内列表排序约定一致。
+     */
+    List<TeamTask> findByAssigneeIdOrderByDueAtAscIdAsc(Long assigneeId);
 }

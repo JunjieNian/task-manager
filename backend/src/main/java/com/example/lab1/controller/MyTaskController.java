@@ -30,9 +30,14 @@ public class MyTaskController {
         this.currentUserIdProvider = currentUserIdProvider;
     }
 
-    /** GET /api/my-tasks */
+    /**
+     * 返回当前登录用户作为负责人（{@code assignee_id}）的全部团队任务，跨团队聚合。
+     *
+     * @return 统一 {@link Result}，{@code data} 为 {@link MyTaskItemVO} 列表；无任务时为空数组
+     */
     @GetMapping
     public Result<List<MyTaskItemVO>> list() {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        return Result.success(myTaskQueryService.listMyTasks(userId));
     }
 }
