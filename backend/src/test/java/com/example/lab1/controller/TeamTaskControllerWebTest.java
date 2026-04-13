@@ -28,7 +28,6 @@ import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.TeamTaskService;
 import java.time.LocalDateTime;
 import java.util.List;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -41,12 +40,11 @@ import org.springframework.test.web.servlet.MockMvc;
 /**
  * {@link TeamTaskController} Web 层契约与全局异常处理（不连真实数据库）。
  *
- * <p>阶段 F2（progress.md）：MockMvc 覆盖团队任务 GET 列表/详情、POST 创建、PUT 更新、PATCH 状态、DELETE 删除及
+ * <p>MockMvc 覆盖团队任务 GET 列表/详情、POST 创建、PUT 更新、PATCH 状态、DELETE 删除及
  * 权限/校验/404 等失败路径，满足课程「至少一个 Controller 层测试」要求。
  *
- * <p>类级 {@code @Tag("F2")}；部分用例显式断言「每请求一次」解析当前用户并委托给 {@link TeamTaskService}。
+ * <p>部分用例显式断言「每请求一次」解析当前用户并委托给 {@link TeamTaskService}。
  */
-@Tag("F2")
 @WebMvcTest(controllers = TeamTaskController.class)
 @AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandler.class)
@@ -82,7 +80,7 @@ class TeamTaskControllerWebTest {
         verify(teamTaskService).listTasks(USER_ID, TEAM_ID);
     }
 
-    /** E2：列表 JSON 包含 creatorName / assigneeName（由 Service 填充）。 */
+    /** 列表 JSON 包含 creatorName / assigneeName（由 Service 填充）。 */
     @Test
     void listReturnsCreatorAndAssigneeNamesInPayload() throws Exception {
         when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
@@ -137,7 +135,7 @@ class TeamTaskControllerWebTest {
         verify(teamTaskService).getTask(USER_ID, TEAM_ID, taskId);
     }
 
-    /** E2：详情 JSON 含展示名字段；未指派时 assigneeName 可为 null。 */
+    /** 详情 JSON 含展示名字段；未指派时 assigneeName 可为 null。 */
     @Test
     void getByIdReturnsDisplayNames() throws Exception {
         long taskId = 50L;
@@ -748,7 +746,7 @@ class TeamTaskControllerWebTest {
     void getById_resolvesCurrentUserOnceAndDelegatesToService() throws Exception {
         long taskId = 77L;
         when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
-        when(teamTaskService.getTask(USER_ID, TEAM_ID, taskId)).thenReturn(sampleVo(taskId, "F2"));
+        when(teamTaskService.getTask(USER_ID, TEAM_ID, taskId)).thenReturn(sampleVo(taskId, "契约用例"));
 
         mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}", TEAM_ID, taskId)).andExpect(status().isOk());
 
@@ -765,7 +763,7 @@ class TeamTaskControllerWebTest {
         String body =
                 """
                 {
-                  "title": "F2 委托",
+                  "title": "委托创建",
                   "description": null,
                   "status": "TODO",
                   "priority": "MEDIUM",
@@ -792,7 +790,7 @@ class TeamTaskControllerWebTest {
         String body =
                 """
                 {
-                  "title": "PUT F2",
+                  "title": "PUT 委托",
                   "description": null,
                   "status": "IN_PROGRESS",
                   "priority": "HIGH",

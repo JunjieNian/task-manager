@@ -67,7 +67,7 @@ class TeamTaskRepositoryIntegrationTest {
     }
 
     /**
-     * E1：截止时间相同时按主键升序，保证稳定排序（与 api.md 约定一致）。
+     * 截止时间相同时按主键升序，保证稳定排序（与 api.md 约定一致）。
      */
     @Test
     void findByTeamIdOrderByDueAtAscIdAsc_sameDueAt_sortsByIdAscending() {

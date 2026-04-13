@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * {@link MyTaskQueryService} 实现：按 {@code team_tasks.assignee_id} 聚合当前用户被指派的团队任务，
- * 与团队任务创建/更新时写入的 {@code assigneeId} 一致（见 {@code progress.md} §4）。
+ * 与团队任务创建/更新时写入的 {@code assigneeId} 一致（见 {@code docs/api.md} §6.6.2 / §6.6.3）。
  */
 @Service
 public class MyTaskQueryServiceImpl implements MyTaskQueryService {

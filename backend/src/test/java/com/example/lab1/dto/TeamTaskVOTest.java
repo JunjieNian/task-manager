@@ -41,7 +41,7 @@ class TeamTaskVOTest {
         assertEquals(due, vo.getDueAt());
     }
 
-    /** E2：fromEntity 不推断展示名；由 Service 填充后再序列化给前端。 */
+    /** fromEntity 不推断展示名；由 Service 填充后再序列化给前端。 */
     @Test
     void fromEntity_clearsDisplayNamesEvenWhenAssigneePresent() {
         TeamTask entity = new TeamTask();

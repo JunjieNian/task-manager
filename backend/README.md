@@ -2,19 +2,17 @@
 
 ## 1. 模块简介
 
-本目录存放 Lab1 后端代码，负责提供：
+本目录存放 Lab1 / Lab2 后端代码，负责提供：
 
-- 用户注册接口
-- 用户登录接口
-- 获取当前登录用户接口
-- 任务列表、详情、新建、更新、删除接口
-- JWT 鉴权
-- 统一错误响应
+- 用户注册、登录、获取当前用户
+- **个人任务**列表、详情、新建、更新、删除（`/api/tasks`）
+- **团队任务**与「我的任务」等 Lab2 接口（详见 `docs/api.md`）
+- JWT 鉴权、统一错误响应
 
 后端当前默认要求：
 
-- 未登录用户不能访问任务接口
-- 用户只能查看和操作自己的任务
+- 除 `/api/auth/register`、`/api/auth/login` 外，**其余 `/api/**` 需登录**（见 `SecurityConfig`）
+- 个人任务仍按用户隔离；团队资源按 `TeamPermissionService` 与成员关系校验
 - 所有接口按统一响应体 `{ code, message, data }` 返回
 
 ---
@@ -171,9 +169,9 @@ server:
 当前行为：
 
 - `/api/auth/register`、`/api/auth/login` 放行
-- `/api/tasks/**` 与 `/api/auth/me` 需要认证
-- 未登录或无权限访问时，返回统一 JSON 错误体
-- 当前用户 ID 从 `SecurityContext` 中解析，不再使用固定 mock 用户
+- **其余 `/api/**` 路径**（含 `/api/tasks/**`、`/api/teams/**`、`/api/my-tasks`、`/api/auth/me` 等）需要认证
+- 未登录访问受保护接口时，返回 **401** 与统一 JSON 错误体（`code = 40100`）；已登录但 Spring Security 拒绝时 **403**（`code = 40300`）；业务异常见 `BusinessExceptionHttpStatusMapper`
+- 当前用户 ID 从 JWT / `SecurityContext` 解析（`SecurityContextCurrentUserIdProvider`）；测试可使用 `mock-user` profile 替换 `CurrentUserIdProvider`
 
 ### 7.4 `mock-user` Profile 说明
 
@@ -205,9 +203,9 @@ mvn test
 
 测试说明：
 
-- 包含 `TaskServiceImplTest`、`TaskControllerWebTest`、`TaskSpecificationsTest` 等单元/切片测试。
-- `TaskSpecificationsIntegrationTest` 使用**嵌入式 H2**（`pom.xml` 中 `test` 范围的 `h2` 依赖），验证任务列表的**标题关键字（顺序子序列）**与**默认排序**；配置见 `src/test/resources/application-integrationtest.properties`（关闭执行主工程的 `schema.sql`，避免 MySQL 语句在 H2 上失败）。
-- 运行测试**不需要**本机 MySQL 已启动；运行应用仍需要 MySQL 与 `lab1` 库。
+- 包含个人任务、团队任务、权限、仓储集成等用例（如 `TaskServiceImplTest`、`TeamTaskServiceImplTest`、`TeamTaskControllerWebTest`、`TeamTaskRepositoryIntegrationTest` 等）。
+- 部分集成测试使用**嵌入式 H2**（`pom.xml` 中 `test` 范围的 `h2` 依赖）；配置见 `src/test/resources/application-integrationtest.properties`。
+- 运行 `mvn test`**不需要**本机 MySQL 已启动；**运行应用**仍需要 MySQL 与 `lab1` 库（或由 JPA `ddl-auto` 建表）。
 
 ### 仅编译
 
