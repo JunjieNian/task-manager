@@ -93,7 +93,17 @@ public class TeamTaskServiceImpl implements TeamTaskService {
     @Override
     public void patchStatus(long userId, long teamId, long taskId,
             UpdateTeamTaskStatusRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        teamPermissionService.requireMembership(teamId, userId);
+        teamPermissionService.requireTaskAssignee(teamId, taskId, userId);
+        TeamTask task =
+                teamTaskRepository
+                        .findByIdAndTeamId(taskId, teamId)
+                        .orElseThrow(
+                                () ->
+                                        new BusinessException(
+                                                ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
+        task.setStatus(request.getStatus());
+        teamTaskRepository.save(task);
     }
 
     @Override

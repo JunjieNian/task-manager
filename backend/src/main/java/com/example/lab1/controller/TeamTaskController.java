@@ -79,7 +79,9 @@ public class TeamTaskController {
             @PathVariable long teamId,
             @PathVariable long taskId,
             @Valid @RequestBody UpdateTeamTaskStatusRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        teamTaskService.patchStatus(userId, teamId, taskId, request);
+        return Result.success("状态更新成功", null);
     }
 
     /** DELETE /api/teams/{teamId}/tasks/{taskId} */

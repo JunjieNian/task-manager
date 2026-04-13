@@ -861,6 +861,36 @@ Authorization: Bearer <token>
 }
 ```
 
+### 6.6.4 仅更新任务状态（Member，且须为任务负责人）
+
+- 方法：`PATCH`
+- 路径：`/api/teams/{teamId}/tasks/{taskId}/status`
+- 是否需要认证：是
+
+与 **6.6.2 `PUT` 完整更新** 为**两个独立入口**：本接口**只接受 `status`**，不得用于修改标题、描述、优先级、截止时间、负责人等字段（那些仅能通过 Admin/Owner 的 `PUT` 修改）。
+
+### 请求体（`UpdateTeamTaskStatusRequest`）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| status | string | 是 | `TODO` / `IN_PROGRESS` / `DONE` |
+
+### 权限与错误码
+
+- 须为团队成员，否则 `code = 60301`
+- 须为当前任务的 **负责人**（`assignee_id` 等于当前用户）；未指派或非负责人时 `code = 60304`
+- 任务不存在或不属于该团队时 `code = 60402`
+
+### 成功响应
+
+```json
+{
+  "code": 0,
+  "message": "状态更新成功",
+  "data": null
+}
+```
+
 ---
 
 ## 7. 接口鉴权规则汇总
@@ -879,6 +909,7 @@ Authorization: Bearer <token>
 | GET /api/teams/{teamId}/tasks/{taskId} | 是 |
 | POST /api/teams/{teamId}/tasks | 是（Admin/Owner） |
 | PUT /api/teams/{teamId}/tasks/{taskId} | 是（Admin/Owner） |
+| PATCH /api/teams/{teamId}/tasks/{taskId}/status | 是（负责人 Member） |
 | DELETE /api/teams/{teamId}/tasks/{taskId} | 是（Admin/Owner） |
 
 ---
@@ -989,4 +1020,5 @@ Authorization: Bearer <token>
 | TeamTask | GET | /api/teams/{teamId}/tasks/{taskId} | 团队任务详情 |
 | TeamTask | POST | /api/teams/{teamId}/tasks | 创建团队任务（Admin/Owner） |
 | TeamTask | PUT | /api/teams/{teamId}/tasks/{taskId} | 完整更新团队任务（Admin/Owner） |
+| TeamTask | PATCH | /api/teams/{teamId}/tasks/{taskId}/status | 仅更新状态（任务负责人 Member） |
 | TeamTask | DELETE | /api/teams/{teamId}/tasks/{taskId} | 删除团队任务（Admin/Owner） |

@@ -3,11 +3,13 @@ package com.example.lab1.controller;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -16,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.TeamTaskVO;
+import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.exception.GlobalExceptionHandler;
@@ -376,6 +379,198 @@ class TeamTaskControllerWebTest {
                                 .content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER));
+    }
+
+    @Test
+    void patchStatusSuccess_returnsStatusUpdatedMessage() throws Exception {
+        long taskId = 60L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doNothing()
+                .when(teamTaskService)
+                .patchStatus(
+                        eq(USER_ID),
+                        eq(TEAM_ID),
+                        eq(taskId),
+                        any(UpdateTeamTaskStatusRequest.class));
+
+        String body = """
+                {"status":"IN_PROGRESS"}
+                """;
+
+        mockMvc.perform(
+                        patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("状态更新成功"));
+
+        verify(teamTaskService)
+                .patchStatus(
+                        eq(USER_ID),
+                        eq(TEAM_ID),
+                        eq(taskId),
+                        any(UpdateTeamTaskStatusRequest.class));
+    }
+
+    @Test
+    void patchStatusNotTeamMember_returns60301() throws Exception {
+        long taskId = 60L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doThrow(new BusinessException(ErrorCode.NOT_TEAM_MEMBER, "您不是该团队成员"))
+                .when(teamTaskService)
+                .patchStatus(
+                        eq(USER_ID),
+                        eq(TEAM_ID),
+                        eq(taskId),
+                        any(UpdateTeamTaskStatusRequest.class));
+
+        String body = """
+                {"status":"DONE"}
+                """;
+
+        mockMvc.perform(
+                        patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.NOT_TEAM_MEMBER))
+                .andExpect(jsonPath("$.message").value("您不是该团队成员"));
+    }
+
+    @Test
+    void patchStatusNotAssignee_returns60304() throws Exception {
+        long taskId = 60L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doThrow(new BusinessException(ErrorCode.NOT_TASK_ASSIGNEE, "只能更新分配给自己的任务状态"))
+                .when(teamTaskService)
+                .patchStatus(
+                        eq(USER_ID),
+                        eq(TEAM_ID),
+                        eq(taskId),
+                        any(UpdateTeamTaskStatusRequest.class));
+
+        String body = """
+                {"status":"DONE"}
+                """;
+
+        mockMvc.perform(
+                        patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.NOT_TASK_ASSIGNEE))
+                .andExpect(jsonPath("$.message").value("只能更新分配给自己的任务状态"));
+    }
+
+    @Test
+    void patchStatusTaskNotFound_returns60402() throws Exception {
+        long taskId = 404L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doThrow(new BusinessException(ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"))
+                .when(teamTaskService)
+                .patchStatus(
+                        eq(USER_ID),
+                        eq(TEAM_ID),
+                        eq(taskId),
+                        any(UpdateTeamTaskStatusRequest.class));
+
+        String body = """
+                {"status":"TODO"}
+                """;
+
+        mockMvc.perform(
+                        patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND))
+                .andExpect(jsonPath("$.message").value("团队任务不存在"));
+    }
+
+    @Test
+    void patchStatusMissingStatus_returns40000() throws Exception {
+        long taskId = 60L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        String body = """
+                {}
+                """;
+
+        mockMvc.perform(
+                        patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
+                .andExpect(jsonPath("$.message").value("参数校验失败"))
+                .andExpect(jsonPath("$.data.status").isNotEmpty());
+    }
+
+    @Test
+    void patchStatusInvalidStatusEnum_returns40000() throws Exception {
+        long taskId = 60L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        String body =
+                """
+                {"status":"NOT_A_VALID_STATUS"}
+                """;
+
+        mockMvc.perform(
+                        patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
+                .andExpect(jsonPath("$.message").value("参数格式不正确"));
+    }
+
+    @Test
+    void patchStatusInvalidJson_returns40000() throws Exception {
+        long taskId = 60L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        mockMvc.perform(
+                        patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{not json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
+                .andExpect(jsonPath("$.message").value("参数格式不正确"));
+    }
+
+    @Test
+    void patchStatus_unknownJsonPropertiesIgnored_stillSucceeds() throws Exception {
+        long taskId = 60L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        doNothing()
+                .when(teamTaskService)
+                .patchStatus(
+                        eq(USER_ID),
+                        eq(TEAM_ID),
+                        eq(taskId),
+                        any(UpdateTeamTaskStatusRequest.class));
+
+        String body =
+                """
+                {"status":"TODO","unexpectedField":true,"title":"不应被接受"}
+                """;
+
+        mockMvc.perform(
+                        patch("/api/teams/{teamId}/tasks/{taskId}/status", TEAM_ID, taskId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("状态更新成功"));
+
+        verify(teamTaskService)
+                .patchStatus(
+                        eq(USER_ID),
+                        eq(TEAM_ID),
+                        eq(taskId),
+                        any(UpdateTeamTaskStatusRequest.class));
     }
 
     @Test

@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.TeamTaskVO;
+import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
@@ -24,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -306,6 +311,155 @@ class TeamTaskServiceImplTest {
                 () -> teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID));
 
         verify(teamTaskRepository, never()).delete(any(TeamTask.class));
+    }
+
+    @Test
+    void patchStatus_assignee_updatesStatusOnly() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        doNothing()
+                .when(teamPermissionService)
+                .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+
+        TeamTask task = sampleTask(TASK_ID, "标题不变");
+        task.setAssigneeId(USER_ID);
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+        when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+        req.setStatus(TeamTask.Status.IN_PROGRESS);
+
+        teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req);
+
+        assertEquals(TeamTask.Status.IN_PROGRESS, task.getStatus());
+        assertEquals("标题不变", task.getTitle());
+        verify(teamPermissionService).requireMembership(TEAM_ID, USER_ID);
+        verify(teamPermissionService).requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+        verify(teamTaskRepository).save(task);
+    }
+
+    @Test
+    void patchStatus_notMember_doesNotCallAssigneeCheck() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID))
+                .thenThrow(new BusinessException(ErrorCode.NOT_TEAM_MEMBER, "您不是该团队成员"));
+
+        UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+        req.setStatus(TeamTask.Status.DONE);
+
+        assertThrows(
+                BusinessException.class,
+                () -> teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req));
+
+        verify(teamPermissionService, never())
+                .requireTaskAssignee(anyLong(), anyLong(), anyLong());
+        verify(teamTaskRepository, never()).findByIdAndTeamId(anyLong(), anyLong());
+    }
+
+    @Test
+    void patchStatus_notAssignee_doesNotSave() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        doThrow(new BusinessException(ErrorCode.NOT_TASK_ASSIGNEE, "只能更新分配给自己的任务状态"))
+                .when(teamPermissionService)
+                .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+
+        UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+        req.setStatus(TeamTask.Status.DONE);
+
+        assertThrows(
+                BusinessException.class,
+                () -> teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req));
+
+        verify(teamTaskRepository, never()).save(any(TeamTask.class));
+    }
+
+    @Test
+    void patchStatus_requireTaskAssignee_throwsNotFound_doesNotTouchRepository() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        doThrow(new BusinessException(ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"))
+                .when(teamPermissionService)
+                .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+
+        UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+        req.setStatus(TeamTask.Status.DONE);
+
+        BusinessException ex =
+                assertThrows(
+                        BusinessException.class,
+                        () -> teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req));
+
+        assertEquals(ErrorCode.TEAM_TASK_NOT_FOUND, ex.getCode());
+        verify(teamTaskRepository, never()).findByIdAndTeamId(anyLong(), anyLong());
+        verify(teamTaskRepository, never()).save(any(TeamTask.class));
+    }
+
+    @Test
+    void patchStatus_afterAssigneeCheck_taskDisappeared_throwsNotFound() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        doNothing()
+                .when(teamPermissionService)
+                .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+        UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+        req.setStatus(TeamTask.Status.DONE);
+
+        BusinessException ex =
+                assertThrows(
+                        BusinessException.class,
+                        () -> teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req));
+
+        assertEquals(ErrorCode.TEAM_TASK_NOT_FOUND, ex.getCode());
+        verify(teamTaskRepository, never()).save(any(TeamTask.class));
+    }
+
+    @Test
+    void patchStatus_membershipCheckedBeforeAssignee() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        doNothing()
+                .when(teamPermissionService)
+                .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+
+        TeamTask task = sampleTask(TASK_ID, "标题不变");
+        task.setAssigneeId(USER_ID);
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+        when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+        req.setStatus(TeamTask.Status.IN_PROGRESS);
+
+        teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req);
+
+        InOrder order = inOrder(teamPermissionService);
+        order.verify(teamPermissionService).requireMembership(TEAM_ID, USER_ID);
+        order.verify(teamPermissionService).requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+    }
+
+    @Test
+    void patchStatus_leavesNonStatusFieldsUnchanged() {
+        when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+        doNothing()
+                .when(teamPermissionService)
+                .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+
+        TeamTask task = sampleTask(TASK_ID, "原题");
+        task.setAssigneeId(USER_ID);
+        task.setDescription("原描述");
+        task.setPriority(TeamTask.Priority.HIGH);
+        LocalDateTime due = LocalDateTime.of(2026, 12, 1, 9, 30);
+        task.setDueAt(due);
+
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+        when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+        req.setStatus(TeamTask.Status.DONE);
+
+        teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req);
+
+        assertEquals(TeamTask.Status.DONE, task.getStatus());
+        assertEquals("原题", task.getTitle());
+        assertEquals("原描述", task.getDescription());
+        assertEquals(TeamTask.Priority.HIGH, task.getPriority());
+        assertEquals(due, task.getDueAt());
     }
 
     private static TeamMember adminMember() {
