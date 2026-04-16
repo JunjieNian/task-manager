@@ -5,11 +5,46 @@
         <h2 class="page-header__title">团队空间</h2>
         <p class="page-header__hint">{{ currentTeam?.name || '正在加载团队...' }}</p>
       </div>
+      <el-button type="primary" icon="el-icon-refresh" @click="reloadAll" :loading="loading">刷新</el-button>
     </div>
 
     <el-row :gutter="20">
       <el-col :span="8">
-        <!-- 成员区域与 Commit 2 相同 -->
+        <el-card class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h3>团队成员</h3>
+              <p class="panel-subtitle">{{ members.length }} 位成员</p>
+            </div>
+            <el-button
+              v-if="currentUserRole === 'Owner'"
+              type="primary"
+              size="small"
+              @click="showAddMemberDialog"
+            >添加成员</el-button>
+          </div>
+
+          <el-table v-if="members.length" :data="members" border stripe size="small">
+            <el-table-column prop="username" label="用户名" />
+            <el-table-column label="角色" width="120">
+              <template #default="{ row }">
+                <el-tag :type="roleTagType(row.role)">{{ row.role }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="140">
+              <template #default="{ row }">
+                <el-button
+                  v-if="currentUserRole === 'Owner' && row.id !== currentTeam?.currentUserId"
+                  type="primary"
+                  size="mini"
+                  @click="openRoleDialog(row)"
+                >修改角色</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div v-else class="empty-state">暂无成员</div>
+        </el-card>
       </el-col>
 
       <el-col :span="16">
@@ -39,9 +74,9 @@
                 <el-tag :type="priorityTagType(row.priority)">{{ priorityLabel(row.priority) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="负责人" prop="assigneeName" width="140">
+            <el-table-column label="负责人" width="140">
               <template #default="{ row }">
-                {{ row.assigneeName || row.assignee?.username || '未分配' }}
+                {{ getAssigneeName(row) }}
               </template>
             </el-table-column>
             <el-table-column label="截止" prop="dueDate" width="140">
@@ -78,41 +113,41 @@
       </el-col>
     </el-row>
 
-    <!-- 这里暂用简单的任务编辑对话框逻辑，Commit 4 再替换为组件 -->
+    <TeamTaskEditDialog
+      v-model:visible="taskDialogVisible"
+      :task="editingTask"
+      :team-id="teamId"
+      :members="members"
+      @task-updated="fetchTasks"
+    />
+
+    <MemberRoleDialog
+      v-model:visible="roleDialogVisible"
+      :member="editingMember"
+      :team-id="teamId"
+      @role-updated="fetchMembers"
+    />
+
     <el-dialog
-      v-model="taskDialogVisible"
-      :title="editingTask ? '编辑任务' : '创建任务'"
-      width="560px"
+      v-model="memberDialogVisible"
+      title="添加团队成员"
+      width="420px"
       :close-on-click-modal="false"
     >
-      <el-form ref="taskFormRef" :model="taskForm" :rules="taskRules" label-width="90px">
-        <el-form-item label="标题" prop="title">
-          <el-input v-model="taskForm.title" placeholder="请输入任务标题" />
-        </el-form-item>
-
-        <el-form-item label="优先级" prop="priority">
-          <el-select v-model="taskForm.priority" placeholder="请选择优先级">
-            <el-option label="低" value="LOW" />
-            <el-option label="中" value="MEDIUM" />
-            <el-option label="高" value="HIGH" />
-          </el-select>
-        </el-form-item>
-
-        <el-form-item label="截止日期" prop="dueDate">
-          <el-date-picker
-            v-model="taskForm.dueDate"
-            type="date"
-            placeholder="选择截止日期"
-            format="YYYY-MM-DD"
-            value-format="YYYY-MM-DD"
-            style="width: 100%"
-          />
+      <el-form
+        :model="memberForm"
+        ref="memberFormRef"
+        :rules="memberRules"
+        label-width="80px"
+      >
+        <el-form-item label="用户名" prop="username">
+          <el-input v-model="memberForm.username" placeholder="请输入用户名" />
         </el-form-item>
       </el-form>
 
       <template #footer>
-        <el-button @click="taskDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitTaskForm">保存</el-button>
+        <el-button @click="memberDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitAddMember" :loading="memberLoading">添加</el-button>
       </template>
     </el-dialog>
   </div>
@@ -124,6 +159,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTeamStore } from '@/stores/team'
 import { teamTaskApi } from '@/api/teamTask'
+import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
 import MemberRoleDialog from '@/components/MemberRoleDialog.vue'
 import {
   statusLabel,
@@ -140,25 +176,16 @@ const currentTeam = ref(null)
 const members = ref([])
 const tasks = ref([])
 const currentUserRole = ref('Member')
+const loading = ref(false)
 
+const editingTask = ref(null)
+const taskDialogVisible = ref(false)
 const roleDialogVisible = ref(false)
 const editingMember = ref(null)
 const memberDialogVisible = ref(false)
 const memberLoading = ref(false)
 const memberFormRef = ref(null)
 const memberForm = reactive({ username: '' })
-
-const taskDialogVisible = ref(false)
-const taskFormRef = ref(null)
-const taskForm = reactive({
-  title: '',
-  priority: 'MEDIUM',
-  dueDate: ''
-})
-const taskRules = {
-  title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
-  priority: [{ required: true, message: '请选择优先级', trigger: 'change' }]
-}
 
 const roleTagType = (role) => {
   if (role === 'Owner') return 'danger'
@@ -167,24 +194,43 @@ const roleTagType = (role) => {
 }
 
 const loadTeam = async () => {
-  const data = await teamStore.fetchTeamDetail(teamId)
-  currentTeam.value = data
-  currentUserRole.value = data?.currentUserRole || 'Member'
+  try {
+    const data = await teamStore.fetchTeamDetail(teamId)
+    currentTeam.value = data
+    currentUserRole.value = data?.currentUserRole || 'Member'
+  } catch (error) {
+    ElMessage.error('团队信息加载失败')
+  }
 }
 
 const fetchMembers = async () => {
-  members.value = await teamStore.fetchMembers(teamId)
+  try {
+    members.value = await teamStore.fetchMembers(teamId)
+  } catch (error) {
+    ElMessage.error('成员列表加载失败')
+  }
 }
 
 const fetchTasks = async () => {
-  const res = await teamTaskApi.list(teamId)
-  tasks.value = res.data || []
+  try {
+    const res = await teamTaskApi.list(teamId)
+    tasks.value = res.data || []
+  } catch (error) {
+    ElMessage.error('任务列表加载失败')
+  }
 }
 
 const reloadAll = async () => {
-  await loadTeam()
-  await fetchMembers()
-  await fetchTasks()
+  loading.value = true
+  try {
+    await loadTeam()
+    await fetchMembers()
+    await fetchTasks()
+  } catch (error) {
+    ElMessage.error('数据加载失败，请刷新页面')
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(reloadAll)
@@ -195,13 +241,24 @@ const showAddMemberDialog = () => {
 }
 
 const submitAddMember = async () => {
-  await memberFormRef.value.validate()
-  await teamStore.addMember(teamId, { username: memberForm.username })
-  await fetchMembers()
-  memberDialogVisible.value = false
+  try {
+    await memberFormRef.value.validate()
+    memberLoading.value = true
+    await teamStore.addMember(teamId, { username: memberForm.username })
+    ElMessage.success('成员添加成功')
+    memberDialogVisible.value = false
+  } catch (error) {
+    ElMessage.error('添加成员失败')
+  } finally {
+    memberLoading.value = false
+  }
 }
 
 const openRoleDialog = (member) => {
+  if (member.id === currentTeam.value?.currentUserId) {
+    ElMessage.warning('不能修改自己的角色')
+    return
+  }
   editingMember.value = member
   roleDialogVisible.value = true
 }
@@ -209,70 +266,103 @@ const openRoleDialog = (member) => {
 const openTaskDialog = (task = null) => {
   editingTask.value = task
   taskDialogVisible.value = true
-  if (task) {
-    taskForm.title = task.title
-    taskForm.priority = task.priority
-    taskForm.dueDate = task.dueDate ? task.dueDate.split('T')[0] : ''
-  } else {
-    taskForm.title = ''
-    taskForm.priority = 'MEDIUM'
-    taskForm.dueDate = ''
-  }
-}
-
-const submitTaskForm = async () => {
-  await taskFormRef.value.validate()
-
-  if (editingTask.value?.id) {
-    await teamTaskApi.update(teamId, editingTask.value.id, {
-      title: taskForm.title,
-      description: editingTask.value.description || '',
-      priority: taskForm.priority,
-      assigneeId: editingTask.value.assigneeId || currentTeam.value.currentUserId,
-      dueDate: taskForm.dueDate
-    })
-    ElMessage.success('任务已更新')
-  } else {
-    await teamTaskApi.create(teamId, {
-      title: taskForm.title,
-      description: '',
-      priority: taskForm.priority,
-      assigneeId: currentTeam.value?.currentUserId,
-      dueDate: taskForm.dueDate
-    })
-    ElMessage.success('任务已创建')
-  }
-  taskDialogVisible.value = false
-  await fetchTasks()
 }
 
 const confirmDeleteTask = async (task) => {
-  await ElMessageBox.confirm('确认删除此任务？', '删除任务', {
-    confirmButtonText: '确认',
-    cancelButtonText: '取消',
-    type: 'warning'
-  })
-  await teamTaskApi.remove(teamId, task.id)
-  ElMessage.success('任务已删除')
-  await fetchTasks()
+  try {
+    await ElMessageBox.confirm('确认删除此任务？', '删除任务', {
+      confirmButtonText: '确认',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await teamTaskApi.remove(teamId, task.id)
+    ElMessage.success('任务已删除')
+    await fetchTasks()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('删除失败')
+    }
+  }
 }
 
 const canUpdateStatus = (task) => {
+  // Admin/Owner 可以修改所有任务状态
   if (['Admin', 'Owner'].includes(currentUserRole.value)) return true
-  return task.assigneeId === currentTeam.value?.currentUserId
+  // Member 只能修改自己负责的任务状态
+  return task.assigneeId === currentTeam.value?.currentUserId ||
+         task.assignee?.id === currentTeam.value?.currentUserId
 }
 
 const changeTaskStatus = async (task) => {
-  const nextStatus =
-    task.status === 'TODO'
-      ? 'IN_PROGRESS'
-      : task.status === 'IN_PROGRESS'
-      ? 'DONE'
-      : 'TODO'
-  await teamTaskApi.patchStatus(teamId, task.id, { status: nextStatus })
-  ElMessage.success('状态已更新')
-  await fetchTasks()
+  try {
+    const nextStatus =
+      task.status === 'TODO'
+        ? 'IN_PROGRESS'
+        : task.status === 'IN_PROGRESS'
+        ? 'DONE'
+        : 'TODO'
+    await teamTaskApi.patchStatus(teamId, task.id, { status: nextStatus })
+    ElMessage.success('任务状态已更新')
+    await fetchTasks()
+  } catch (error) {
+    ElMessage.error('更新状态失败')
+  }
+}
+
+const getAssigneeName = (task) => {
+  if (task.assigneeName) return task.assigneeName
+  if (task.assignee?.username) return task.assignee.username
+  const member = members.value.find(m => m.id === task.assigneeId)
+  return member?.username || '未分配'
 }
 
 const formatDueDate = (value) => value ? value.split('T')[0] : '-'
 </script>
+
+<style scoped>
+.team-space {
+  min-height: 100vh;
+  padding: 24px;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.page-header__title {
+  margin: 0;
+}
+
+.page-header__hint {
+  margin-top: 8px;
+  color: #94a3b8;
+}
+
+.panel-card {
+  background: #111827;
+  border-color: #1f2937;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.panel-subtitle {
+  margin-top: 6px;
+  color: #94a3b8;
+}
+
+.empty-state {
+  padding: 24px;
+  color: #94a3b8;
+  text-align: center;
+}
+</style>
