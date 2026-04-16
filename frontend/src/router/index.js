@@ -56,7 +56,7 @@
     history: createWebHistory(),
     routes
   })
-
+/*
   router.beforeEach((to, from, next) => {
     const authStore = useAuthStore()
     const isLogin = !!authStore.token
@@ -69,5 +69,5 @@
       next()
     }
   })
-
+*/
   export default router
