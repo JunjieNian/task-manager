@@ -1,11 +1,36 @@
 import { defineStore } from 'pinia'
+import { myTaskApi } from '@/api/myTask'
 
-// TODO: Lab2 — 实现「我的任务」状态管理
+function normalizeMyTask(task = {}) {
+  return {
+    ...task,
+    id: task.taskId ?? task.id,
+    taskId: task.taskId ?? task.id,
+    teamId: task.teamId,
+    teamName: task.teamName || '',
+    title: task.title || '',
+    status: task.status || '',
+    priority: task.priority || '',
+    dueAt: task.dueAt || ''
+  }
+}
+
 export const useMyTaskStore = defineStore('myTask', {
   state: () => ({
-    tasks: []
+    tasks: [],
+    loading: false
   }),
   actions: {
-    // TODO: fetchMyTasks()
+    async fetchMyTasks() {
+      this.loading = true
+      try {
+        const res = await myTaskApi.list()
+        const list = Array.isArray(res.data) ? res.data : []
+        this.tasks = list.map(normalizeMyTask)
+        return res
+      } finally {
+        this.loading = false
+      }
+    }
   }
 })
