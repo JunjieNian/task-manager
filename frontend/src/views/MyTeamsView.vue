@@ -56,7 +56,9 @@
       <el-empty
         v-else
         description="你暂时还没有加入任何团队，可以先创建一个。"
-      />
+      >
+        <el-button type="primary" @click="createDialogVisible = true">立即创建团队</el-button>
+      </el-empty>
     </div>
 
     <el-dialog v-model="createDialogVisible" title="创建团队" width="420px">

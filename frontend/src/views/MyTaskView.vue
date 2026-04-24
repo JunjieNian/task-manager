@@ -73,7 +73,9 @@
       <el-empty
         v-if="!myTaskStore.loading && !myTaskStore.tasks.length"
         description="当前没有分配给你的团队任务"
-      />
+      >
+        <el-button @click="router.push('/teams')">前往查看团队</el-button>
+      </el-empty>
     </el-card>
 
     <el-card class="task-section">
@@ -87,56 +89,62 @@
         </div>
       </template>
 
-      <el-table v-loading="taskStore.loading" :data="taskStore.tasks" stripe style="width: 100%">
-        <el-table-column prop="title" label="任务标题" min-width="220">
-          <template #default="{ row }">
-            <button type="button" class="table-link" @click="goToPersonalTask(row.id)">
-              {{ row.title }}
-            </button>
-          </template>
-        </el-table-column>
+      <template v-if="taskStore.tasks.length || taskStore.loading">
+        <el-table v-loading="taskStore.loading" :data="taskStore.tasks" stripe style="width: 100%">
+          <el-table-column prop="title" label="任务标题" min-width="220">
+            <template #default="{ row }">
+              <button type="button" class="table-link" @click="goToPersonalTask(row.id)">
+                {{ row.title }}
+              </button>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="status" label="状态" width="120" align="center">
-          <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)" size="small">
-              {{ statusLabel(row.status) }}
-            </el-tag>
-          </template>
-        </el-table-column>
+          <el-table-column prop="status" label="状态" width="120" align="center">
+            <template #default="{ row }">
+              <el-tag :type="statusTagType(row.status)" size="small">
+                {{ statusLabel(row.status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="priority" label="优先级" width="110" align="center">
-          <template #default="{ row }">
-            <el-tag :type="priorityTagType(row.priority)" size="small" effect="plain">
-              {{ priorityLabel(row.priority) }}
-            </el-tag>
-          </template>
-        </el-table-column>
+          <el-table-column prop="priority" label="优先级" width="110" align="center">
+            <template #default="{ row }">
+              <el-tag :type="priorityTagType(row.priority)" size="small" effect="plain">
+                {{ priorityLabel(row.priority) }}
+              </el-tag>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="dueAt" label="截止时间" width="170" align="center">
-          <template #default="{ row }">
-            {{ formatDateTime(row.dueAt) }}
-          </template>
-        </el-table-column>
+          <el-table-column prop="dueAt" label="截止时间" width="170" align="center">
+            <template #default="{ row }">
+              {{ formatDateTime(row.dueAt) }}
+            </template>
+          </el-table-column>
 
-        <el-table-column label="操作" width="180" align="center" fixed="right">
-          <template #default="{ row }">
-            <el-button size="small" @click="goToPersonalTask(row.id)">查看</el-button>
-            <el-button size="small" @click="goToPersonalTaskEdit(row.id)">编辑</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+          <el-table-column label="操作" width="180" align="center" fixed="right">
+            <template #default="{ row }">
+              <el-button size="small" @click="goToPersonalTask(row.id)">查看</el-button>
+              <el-button size="small" @click="goToPersonalTaskEdit(row.id)">编辑</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
 
-      <div class="pagination-wrapper">
-        <el-pagination
-          v-model:current-page="pagination.page"
-          v-model:page-size="pagination.pageSize"
-          :page-sizes="PAGE_SIZE_OPTIONS"
-          :total="taskStore.total"
-          layout="total, sizes, prev, pager, next"
-          @size-change="loadPersonalTasks"
-          @current-change="loadPersonalTasks"
-        />
-      </div>
+        <div class="pagination-wrapper">
+          <el-pagination
+            v-model:current-page="pagination.page"
+            v-model:page-size="pagination.pageSize"
+            :page-sizes="PAGE_SIZE_OPTIONS"
+            :total="taskStore.total"
+            layout="total, sizes, prev, pager, next"
+            @size-change="loadPersonalTasks"
+            @current-change="loadPersonalTasks"
+          />
+        </div>
+      </template>
+
+      <el-empty v-else description="你还没有创建个人任务">
+        <el-button type="primary" @click="router.push('/tasks/create')">创建个人任务</el-button>
+      </el-empty>
     </el-card>
   </div>
 </template>
