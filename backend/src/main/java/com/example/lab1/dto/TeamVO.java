@@ -1,6 +1,7 @@
 package com.example.lab1.dto;
 
 import com.example.lab1.entity.Team;
+import com.example.lab1.entity.TeamRole;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
@@ -25,8 +26,11 @@ public class TeamVO implements Serializable {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt;
 
+    /** 当前请求用户在该团队中的角色，前端据此控制按钮显隐 */
+    private TeamRole currentUserRole;
+
     /**
-     * 从实体转换为视图对象。
+     * 从实体转换为视图对象（不含角色，需调用方额外设置 {@code currentUserRole}）。
      *
      * @param entity 持久化实体，非 {@code null}
      * @return 视图对象

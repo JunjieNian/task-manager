@@ -48,15 +48,21 @@ public class TeamServiceImpl implements TeamService {
     @Override
     public List<TeamVO> listTeams(long userId) {
         List<TeamMember> memberships = teamMemberRepository.findByUserId(userId);
-        List<Long> teamIds = memberships.stream()
-                .map(TeamMember::getTeamId)
-                .collect(Collectors.toList());
-        if (teamIds.isEmpty()) {
+        if (memberships.isEmpty()) {
             return List.of();
         }
+        // teamId -> 当前用户的角色
+        java.util.Map<Long, com.example.lab1.entity.TeamRole> roleMap = memberships.stream()
+                .collect(Collectors.toMap(TeamMember::getTeamId, TeamMember::getRole));
+
+        List<Long> teamIds = new java.util.ArrayList<>(roleMap.keySet());
         List<Team> teams = teamRepository.findAllById(teamIds);
         return teams.stream()
-                .map(TeamVO::fromEntity)
+                .map(team -> {
+                    TeamVO vo = TeamVO.fromEntity(team);
+                    vo.setCurrentUserRole(roleMap.get(team.getId()));
+                    return vo;
+                })
                 .collect(Collectors.toList());
     }
 
@@ -79,8 +85,8 @@ public class TeamServiceImpl implements TeamService {
     // ==================== 团队详情 ====================
     @Override
     public TeamVO getTeam(long userId, long teamId) {
-        // 1. 校验是否为团队成员（非成员会抛异常）
-        teamPermissionService.requireMembership(teamId, userId);
+        // 1. 校验是否为团队成员（非成员会抛异常），同时拿到成员记录
+        TeamMember membership = teamPermissionService.requireMembership(teamId, userId);
 
         // 2. 查询团队，不存在则抛 TEAM_NOT_FOUND
         Team team = teamRepository.findById(teamId)
@@ -88,8 +94,10 @@ public class TeamServiceImpl implements TeamService {
                         ErrorCode.TEAM_NOT_FOUND,
                         "团队不存在"));
 
-        // 3. 转换为 VO 返回
-        return TeamVO.fromEntity(team);
+        // 3. 转换为 VO 并带上当前用户角色
+        TeamVO vo = TeamVO.fromEntity(team);
+        vo.setCurrentUserRole(membership.getRole());
+        return vo;
     }
 
     // ==================== 成员列表 ====================
