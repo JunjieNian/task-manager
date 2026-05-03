@@ -122,7 +122,7 @@
             </el-table-column>
             <el-table-column label="截止时间" width="140">
               <template #default="{ row }">
-                {{ formatDueDate(row.dueDate) }}
+                {{ formatDueDate(row.dueAt) }}
               </template>
             </el-table-column>
             <el-table-column label="更新时间" width="140">
@@ -418,9 +418,9 @@ const getAssigneeName = (task) => {
   return member?.username || '未分配'
 }
 
-const formatDueDate = (value) => value ? value.split('T')[0] : '-'
+const formatDueDate = (value) => value ? value.split(/[T ]/)[0] : '-'
 
-const formatUpdatedAt = (value) => value ? value.split('T')[0] : '-'
+const formatUpdatedAt = (value) => value ? value.split(/[T ]/)[0] : '-'
 
 const filteredTasks = computed(() => {
   return tasks.value.filter(task => {
