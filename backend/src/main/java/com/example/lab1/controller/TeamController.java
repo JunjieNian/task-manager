@@ -41,25 +41,33 @@ public class TeamController {
     /** GET /api/teams */
     @GetMapping
     public Result<List<TeamVO>> list() {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        List<TeamVO> teams = teamService.listTeams(userId);
+        return Result.success(teams);
     }
 
     /** POST /api/teams */
     @PostMapping
     public Result<Map<String, Long>> create(@Valid @RequestBody TeamCreateRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        long teamId = teamService.createTeam(userId, request);
+        return Result.success(Map.of("teamId", teamId));
     }
 
     /** GET /api/teams/{teamId} */
     @GetMapping("/{teamId}")
     public Result<TeamVO> getById(@PathVariable long teamId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        TeamVO team = teamService.getTeam(userId, teamId);
+        return Result.success(team);
     }
 
     /** GET /api/teams/{teamId}/members */
     @GetMapping("/{teamId}/members")
     public Result<List<TeamMemberVO>> listMembers(@PathVariable long teamId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        List<TeamMemberVO> members = teamService.listMembers(userId, teamId);
+        return Result.success(members);
     }
 
     /** POST /api/teams/{teamId}/members */
@@ -67,7 +75,9 @@ public class TeamController {
     public Result<Void> addMember(
             @PathVariable long teamId,
             @Valid @RequestBody AddTeamMemberRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        teamService.addMember(userId, teamId, request);
+        return Result.success(null);
     }
 
     /** PUT /api/teams/{teamId}/members/{userId}/role */
@@ -76,6 +86,8 @@ public class TeamController {
             @PathVariable long teamId,
             @PathVariable long userId,
             @Valid @RequestBody UpdateTeamMemberRoleRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long currentUserId = currentUserIdProvider.currentUserId();
+        teamService.updateMemberRole(currentUserId, teamId, userId, request);
+        return Result.success(null);
     }
 }
