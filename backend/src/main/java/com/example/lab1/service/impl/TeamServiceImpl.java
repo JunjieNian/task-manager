@@ -123,26 +123,41 @@ public class TeamServiceImpl implements TeamService {
         // 1. 操作者必须是 OWNER
         teamPermissionService.requireOwner(teamId, userId);
 
-        // 2. 不允许直接添加 OWNER
-        if (request.getRole() == TeamRole.OWNER) {
+        // 2. 解析目标用户 ID：优先用 userId，其次按 username 查
+        Long targetUserId = request.getUserId();
+        if (targetUserId == null && request.getUsername() != null && !request.getUsername().isBlank()) {
+            targetUserId = userRepository.findByUsername(request.getUsername().trim())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_ERROR, "用户名不存在"))
+                    .getId();
+        }
+        if (targetUserId == null) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "请提供用户 ID 或用户名");
+        }
+
+        // 3. 角色默认为 MEMBER
+        TeamRole role = request.getRole() != null ? request.getRole() : TeamRole.MEMBER;
+
+        // 4. 不允许直接添加 OWNER
+        if (role == TeamRole.OWNER) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "不能直接添加拥有者");
         }
 
-        // 3. 目标用户必须存在
-        userRepository.findById(request.getUserId())
+        // 5. 目标用户必须存在
+        userRepository.findById(targetUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_ERROR, "用户不存在"));
 
-        // 4. 防止重复添加
-        teamMemberRepository.findByTeamIdAndUserId(teamId, request.getUserId())
+        // 6. 防止重复添加
+        final Long finalTargetUserId = targetUserId;
+        teamMemberRepository.findByTeamIdAndUserId(teamId, targetUserId)
                 .ifPresent(existing -> {
                     throw new BusinessException(ErrorCode.ALREADY_MEMBER, "该用户已是团队成员");
                 });
 
-        // 5. 插入成员
+        // 7. 插入成员
         TeamMember member = new TeamMember();
         member.setTeamId(teamId);
-        member.setUserId(request.getUserId());
-        member.setRole(request.getRole());
+        member.setUserId(finalTargetUserId);
+        member.setRole(role);
         teamMemberRepository.save(member);
     }
 

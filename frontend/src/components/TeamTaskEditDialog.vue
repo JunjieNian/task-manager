@@ -32,9 +32,9 @@
         <el-select v-model="form.assigneeId" placeholder="请选择负责人">
           <el-option
             v-for="member in members"
-            :key="member.id"
+            :key="member.userId"
             :label="member.username"
-            :value="member.id"
+            :value="member.userId"
           />
         </el-select>
       </el-form-item>
@@ -82,6 +82,7 @@ const form = reactive({
   title: '',
   description: '',
   priority: 'MEDIUM',
+  status: 'TODO',
   assigneeId: '',
   dueDate: ''
 })
@@ -89,7 +90,7 @@ const form = reactive({
 const rules = {
   title: [{ required: true, message: '请输入任务标题', trigger: 'blur' }],
   priority: [{ required: true, message: '请选择优先级', trigger: 'change' }],
-  assigneeId: [{ required: true, message: '请选择负责人', trigger: 'change' }]
+  dueDate: [{ required: true, message: '请选择截止日期', trigger: 'change' }]
 }
 
 watch(
@@ -100,13 +101,15 @@ watch(
       form.title = task.title || ''
       form.description = task.description || ''
       form.priority = task.priority || 'MEDIUM'
-      form.assigneeId = task.assigneeId || task.assignee?.id || ''
-      form.dueDate = task.dueDate ? task.dueDate.split('T')[0] : ''
+      form.status = task.status || 'TODO'
+      form.assigneeId = task.assigneeId || ''
+      form.dueDate = task.dueAt ? task.dueAt.split(' ')[0] : ''
     } else {
       isEdit.value = false
       form.title = ''
       form.description = ''
       form.priority = 'MEDIUM'
+      form.status = 'TODO'
       form.assigneeId = ''
       form.dueDate = ''
     }
@@ -118,11 +121,19 @@ const handleSubmit = async () => {
   try {
     await formRef.value.validate()
     loading.value = true
+    const payload = {
+      title: form.title,
+      description: form.description,
+      priority: form.priority,
+      status: form.status,
+      assigneeId: form.assigneeId || null,
+      dueAt: form.dueDate ? form.dueDate + ' 23:59:59' : null
+    }
     if (isEdit.value && props.task?.id) {
-      await teamTaskApi.update(props.teamId, props.task.id, form)
+      await teamTaskApi.update(props.teamId, props.task.id, payload)
       ElMessage.success('任务已更新')
     } else {
-      await teamTaskApi.create(props.teamId, form)
+      await teamTaskApi.create(props.teamId, payload)
       ElMessage.success('任务已创建')
     }
     emit('task-updated')

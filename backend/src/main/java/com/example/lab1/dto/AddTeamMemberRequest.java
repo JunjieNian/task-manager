@@ -9,14 +9,19 @@ import lombok.Setter;
 
 /**
  * 添加团队成员的请求体（Owner 专用）。
+ * <p>
+ * 前端可传 {@code userId} 或 {@code username} 二选一，Service 层统一解析。
  */
 @Getter
 @Setter
 public class AddTeamMemberRequest {
 
-    @NotNull(message = "用户 ID 不能为空")
+    /** 用户 ID（与 username 二选一） */
     private Long userId;
 
-    @NotNull(message = "成员角色不能为空")
+    /** 用户名（与 userId 二选一，Service 层按用户名查出 ID） */
+    private String username;
+
+    /** 成员角色，默认 MEMBER */
     private TeamRole role;
 }
