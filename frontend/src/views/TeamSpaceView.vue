@@ -31,7 +31,7 @@
             <el-table-column prop="username" label="用户名" />
             <el-table-column label="角色" width="120">
               <template #default="{ row }">
-                <el-tag :type="roleTagType(row.role)">{{ row.role }}</el-tag>
+                <el-tag :type="roleTagType(row.role)">{{ normalizeRole(row.role) }}</el-tag>
               </template>
             </el-table-column>
             <el-table-column label="操作" width="140">
@@ -243,9 +243,17 @@ const filters = reactive({
   priority: ''
 })
 
+/** 后端返回 OWNER/ADMIN/MEMBER，前端统一用 Owner/Admin/Member */
+const normalizeRole = (role) => {
+  if (!role) return 'Member'
+  const map = { OWNER: 'Owner', ADMIN: 'Admin', MEMBER: 'Member' }
+  return map[role] || role
+}
+
 const roleTagType = (role) => {
-  if (role === 'Owner') return 'danger'
-  if (role === 'Admin') return 'warning'
+  const r = normalizeRole(role)
+  if (r === 'Owner') return 'danger'
+  if (r === 'Admin') return 'warning'
   return 'success'
 }
 
@@ -253,7 +261,7 @@ const loadTeam = async () => {
   try {
     const data = await teamStore.fetchTeamDetail(teamId)
     currentTeam.value = data
-    currentUserRole.value = data?.currentUserRole || 'Member'
+    currentUserRole.value = normalizeRole(data?.currentUserRole)
   } catch (error) {
     ElMessage.error('团队信息加载失败')
   }
