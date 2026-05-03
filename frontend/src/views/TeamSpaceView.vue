@@ -324,6 +324,7 @@ const submitAddMember = async () => {
     await teamStore.addMember(teamId, { username: memberForm.username })
     ElMessage.success('成员添加成功')
     memberDialogVisible.value = false
+    await fetchMembers()
   } catch (error) {
     ElMessage.error('添加成员失败')
   } finally {

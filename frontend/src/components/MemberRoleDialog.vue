@@ -9,8 +9,8 @@
     <div class="role-dialog__body">
       <p>为成员 <strong>{{ member?.username }}</strong> 修改角色：</p>
       <el-select v-model="selectedRole" placeholder="请选择角色" style="width: 100%">
-        <el-option label="Member" value="Member" />
-        <el-option label="Admin" value="Admin" />
+        <el-option label="Member" value="MEMBER" />
+        <el-option label="Admin" value="ADMIN" />
       </el-select>
     </div>
 
@@ -34,13 +34,13 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:visible', 'role-updated'])
 
-const selectedRole = ref('Member')
+const selectedRole = ref('MEMBER')
 const loading = ref(false)
 
 watch(
   () => props.member,
   (member) => {
-    selectedRole.value = member?.role || 'Member'
+    selectedRole.value = member?.role || 'MEMBER'
   },
   { immediate: true }
 )
