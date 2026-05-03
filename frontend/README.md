@@ -45,7 +45,7 @@ npm run build    # 输出到 dist/
 ## 6. 请求与状态
 
 - `src/api/request.js`：HTTP 成功且 `code === 0` 时返回 **`res.data` 全文**（`{ code, message, data }`）；业务从 **`data`** 取列表、详情等。
-- `src/stores/auth.js`：token 存 `localStorage`；刷新页调用 `/api/auth/me`。
+- `src/stores/auth.js`：JWT 由后端 **HttpOnly Cookie**（`access_token`）携带，**不**使用 `localStorage`/`sessionStorage`；`axios` 配置 `withCredentials: true`；刷新页调用 `/api/auth/me` 恢复 `userInfo`。
 - `src/router/index.js`：未登录访问 `/tasks*` 重定向 `/login`。
 
 ## 7. 与文档对齐

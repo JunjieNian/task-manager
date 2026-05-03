@@ -3,16 +3,19 @@ package com.example.lab1.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.lab1.entity.Task;
+
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.time.LocalDateTime;
-import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.context.TestPropertySource;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 在嵌入式 H2 上验证 {@link TaskSpecifications} 与仓储组合后的检索、排序行为。

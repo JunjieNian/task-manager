@@ -10,15 +10,13 @@ Lab1 阶段数据库设计目标如下：
 - 保证不同用户之间的任务隔离
 - 保持结构清晰，便于后续扩展团队协作与权限系统
 
-当前阶段采用两张核心表：
-- `users`
-- `tasks`
+**当前仓库**在 Lab1 基础上已增加 **Lab2** 表（见 `backend/src/main/resources/schema.sql`），至少包括：`teams`、`team_members`、`team_tasks`（`team_tasks` 字段级说明见本文 **§13**）。下文 §2 表清单在 Lab1 核心表之外**并列列出** Lab2 表，避免与「仅两张表」的旧表述冲突。
 
 ### 1.2 设计原则
 本项目数据库设计遵循以下原则：
 
 1. 满足当前需求  
-   只实现 Lab1 要求的注册、登录和个人任务管理，不提前引入复杂业务表。
+   Lab1 核心为 `users` 与 `tasks`；Lab2 增量表随协作功能引入，与 Lab1 表并存。
 
 2. 结构简单清晰  
    表数量少，关系明确，便于开发和调试。
@@ -38,17 +36,23 @@ Lab1 阶段数据库设计目标如下：
 | 表名 | 说明 |
 |---|---|
 | users | 存储用户账号信息 |
-| tasks | 存储用户创建的个人任务信息 |
+| tasks | 存储用户创建的个人任务信息（Lab1） |
+| teams | Lab2：团队基本信息 |
+| team_members | Lab2：团队成员与角色（`UNIQUE(team_id, user_id)`） |
+| team_tasks | Lab2：团队任务（与个人任务表 `tasks` 隔离，见 §13） |
 
-### 2.2 实体关系概述
-当前系统中存在以下关系：
+### 2.2 实体关系概述（Lab1 核心）
 
-- 一个用户可以拥有多个任务
-- 一个任务只属于一个用户
+- 一个用户可以拥有多个**个人任务**
+- 一条个人任务只属于一个用户
 
-因此，`users` 和 `tasks` 的关系为：
+**users 1 : N tasks**（个人任务）
 
-**users 1 : N tasks**
+### 2.3 Lab2 补充关系（简述）
+
+- **teams 1 : N team_members**：一个团队多名成员；**users 1 : N team_members**。
+- **teams 1 : N team_tasks**：团队任务归属团队；创建人、负责人引用 `users`。
+- 详细外键与索引以 `schema.sql` 为准。
 
 ---
 
@@ -381,13 +385,10 @@ CREATE INDEX idx_tasks_user_status_priority ON tasks(user_id, status, priority);
 
 ## 11. 设计合理性说明
 
-## 11.1 为什么只有两张表
-Lab1 的目标是完成最小可运行版本，因此只保留最核心的两个实体：
+## 11.1 Lab1 为何以两张核心表为起点
+Lab1 的目标是完成最小可运行版本，因此先只建模最核心的两个实体：**用户**与**个人任务**（`users`、`tasks`），避免过早引入复杂表结构。
 
-- 用户
-- 任务
-
-这样可以避免过早设计复杂表结构，降低开发和联调难度。
+Lab2 在此基础上增量增加 `teams`、`team_members`、`team_tasks` 等表（见 §2.1），与个人任务表并存、语义隔离。
 
 ## 11.2 为什么任务表不直接保存用户名
 因为用户名属于用户信息，任务只需保存 `user_id` 即可。
@@ -415,7 +416,7 @@ Lab1 的目标是完成最小可运行版本，因此只保留最核心的两个
 
 ## 12. 后续扩展方向
 
-当前设计为 Lab1 最小实现，后续可继续扩展：
+在 Lab1 核心表与已引入的 Lab2 表（见 §2.1）基础上，仍可继续扩展：
 
 ### 用户维度扩展
 - nickname
@@ -433,10 +434,40 @@ Lab1 的目标是完成最小可运行版本，因此只保留最核心的两个
 - reminder_time
 
 ### 协作维度扩展
-- team
-- project
-- task_member
-- task_dependency
-- comment
-- operation_log
+已在 Lab2 落地的协作相关表：`teams`、`team_members`、`team_tasks`（见 §2.1、§13 与 `schema.sql`）。仍可扩展例如：
+
+- 项目维度（`project` 等）
+- 任务依赖、评论、操作日志
+
+---
+
+## 13. Lab2：`team_tasks` 表（团队任务）
+
+> 本节仅描述 **团队任务** 持久化，与 Lab1 的 `tasks`（个人任务）表隔离。建表脚本见 `backend/src/main/resources/schema.sql`。
+
+### 13.1 表用途
+
+存储团队空间下的任务，通过 `team_id` 归属团队；`creator_id` / `assignee_id` 引用 `users`。列表与「我的任务」聚合查询的排序约定见 `docs/api.md` §6.6。
+
+### 13.2 字段设计
+
+| 字段名 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| id | BIGINT | 主键，自增 | 团队任务主键 |
+| team_id | BIGINT | 非空，外键 → `teams.id` | 所属团队 |
+| creator_id | BIGINT | 非空，外键 → `users.id` | 创建人（创建接口写入当前用户） |
+| assignee_id | BIGINT | 可空，外键 → `users.id` | 负责人；可为 `NULL` 表示未指派 |
+| title | VARCHAR(100) | 非空 | 标题 |
+| description | TEXT | 可空 | 描述 |
+| status | VARCHAR(20) | 非空 | `TODO` / `IN_PROGRESS` / `DONE` |
+| priority | VARCHAR(20) | 非空 | `LOW` / `MEDIUM` / `HIGH` |
+| due_at | DATETIME | 非空 | 截止时间 |
+| created_at | DATETIME | 非空 | 创建时间 |
+| updated_at | DATETIME | 非空 | 更新时间 |
+
+### 13.3 索引与外键（与 `schema.sql` 一致）
+
+- `INDEX idx_team_tasks_team_id (team_id)`：按团队列任务列表。
+- `INDEX idx_team_tasks_assignee_id (assignee_id)`：按负责人聚合（如「我的任务」查询）。
+- 外键：`team_id` 随团队删除级联；`creator_id` 受限删除；`assignee_id` 删除用户时置空（`ON DELETE SET NULL`）。
 

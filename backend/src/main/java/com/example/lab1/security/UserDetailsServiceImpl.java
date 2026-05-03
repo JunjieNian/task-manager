@@ -2,11 +2,13 @@ package com.example.lab1.security;
 
 import com.example.lab1.entity.User;
 import com.example.lab1.repository.UserRepository;
-import java.util.Collections;
+
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
+
+import java.util.Collections;
 
 /**
  * 根据用户名加载用户详细信息，供 Spring Security 使用。

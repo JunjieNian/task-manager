@@ -3,15 +3,21 @@
 ## 1. 文档说明
 
 ### 1.1 项目背景
-本项目为软件工程课程 Lab1，实现一个前后端分离、基于数据库的协作式任务管理系统最小可运行版本。
+本项目为软件工程课程 Lab1 起点的**前后端分离**任务管理系统；仓库在 Lab1 基础上已增量扩展 **Lab2**（团队协作、团队任务等），本文档随代码一并维护。
 
-Lab1 阶段主要实现以下功能：
+**Lab1 已实现：**
 
-- 用户注册
-- 用户登录
-- 登录状态维护
-- 个人任务的创建、查看、修改、删除
-- 不同用户之间任务数据隔离
+- 用户注册、登录、登录状态维护（JWT）
+- **个人任务**的创建、查看、修改、删除（`tasks` 表，用户间数据隔离）
+
+**Lab2 已在当前后端落地（见下文 §6.6、§6.6.6）：**
+
+- 团队任务 CRUD + 负责人仅改状态（`/api/teams/{teamId}/tasks/**`）
+- 跨团队「我的任务」只读列表（`GET /api/my-tasks`）
+
+**Lab2 路由已挂载、业务仍为占位（调用将触发未实现异常，见 §6.5.1）：**
+
+- 团队创建、成员管理等（`/api/teams` 下除 `.../tasks/**` 以外的路径，`TeamController` / `TeamServiceImpl` 仍为 `TODO: Lab2`）
 
 ### 1.2 文档目标
 本文档用于统一前后端接口约定，明确：
@@ -25,27 +31,20 @@ Lab1 阶段主要实现以下功能：
 - 鉴权规则
 
 ### 1.3 接口范围
-当前文档只覆盖 Lab1 范围内接口：
+本文档 **按章节** 描述当前仓库中**已实现或已约定**的接口：
 
-- 认证接口
-  - 注册
-  - 登录
-  - 获取当前用户信息
-- 任务接口
-  - 获取任务列表
-  - 获取任务详情
-  - 创建任务
-  - 更新任务
-  - 删除任务
+| 章节 | 内容 |
+|---|---|
+| §5 起（认证） | 注册、登录、当前用户 |
+| §6.1～§6.5 | **个人任务**（`/api/tasks`） |
+| §6.5.1 | **团队与成员**路由占位说明（非 `.../tasks/**`） |
+| §6.6～§6.6.5 | **团队任务**（`/api/teams/{teamId}/tasks/**`） |
+| §6.6.6 | **我的任务**（`GET /api/my-tasks`，团队任务 assignee 聚合） |
 
-不在当前阶段范围内的功能包括：
+以下能力**尚未在本文档与后端中作为完整产品功能提供**（可参见 `docs/lab2_dev_plan.md` 规划）：
 
-- 团队协作
-- 任务指派
-- 任务依赖
-- 评论系统
-- 操作日志查询
-- 复杂权限系统
+- 评论、任务依赖图、操作日志查询
+- 除已文档化的团队/任务权限外的更细粒度权限模型
 
 ---
 
@@ -75,11 +74,8 @@ Lab1 阶段主要实现以下功能：
 ### 2.4 鉴权方式
 采用 JWT 方案。
 
-对于需要登录后访问的接口，请在请求头中携带：
-
-```http
-Authorization: Bearer <token>
-```
+- **浏览器（推荐）**：登录成功后，服务端通过 **`Set-Cookie`** 下发 **HttpOnly** Cookie（名称 `access_token`，`Path=/api`），后续同站请求 **`/api/**`** 由浏览器自动携带；**不得**将 JWT 写入 `localStorage` / `sessionStorage`（见安全规范 G.WST.01）。
+- **API 客户端 / 调试**：可在请求头中携带 `Authorization: Bearer <token>`，与 Cookie 二选一即可（过滤器优先读取 `Authorization`）。
 
 ### 2.5 统一响应格式
 所有接口统一返回如下 JSON 结构：
@@ -113,6 +109,8 @@ Authorization: Bearer <token>
 | 404 | 资源不存在 |
 | 409 | 资源冲突 |
 | 500 | 服务器内部错误 |
+
+**业务异常（`BusinessException`）**：除响应体中的 `code` 外，服务端对业务失败会设置**与语义一致的 HTTP 状态码**（由 `BusinessExceptionHttpStatusMapper` 映射），例如：`40000`→400、`40400` / `60402`→404、`60301` / `60302` / `60304`→403、`60403`→400、`60901`→409。成功时仍为 **200**，响应体仍为 §2.5 的 `Result` 结构。
 
 ---
 
@@ -157,6 +155,19 @@ Authorization: Bearer <token>
   "data": null
 }
 ```
+
+### 3.4 Lab2 扩展业务错误码（团队相关）
+
+| code | 含义 | 说明 |
+|---|---|---|
+| 60301 | 不是团队成员 | 无权访问该团队资源 |
+| 60302 | 需要 Admin 或 Owner | 写操作（创建/完整更新/删除团队任务等） |
+| 60303 | 需要 Owner | 仅负责人可执行的操作 |
+| 60304 | 非任务负责人 | 仅状态 PATCH 等场景 |
+| 60401 | 团队不存在 | 团队主键无效 |
+| 60402 | 团队任务不存在 | `taskId` 与 `teamId` 不匹配或记录不存在 |
+| 60403 | 指派对象不是该团队成员 | 创建/更新时 `assigneeId` 非空但不在该团队 |
+| 60901 | 已是团队成员 | 重复添加成员 |
 
 ---
 
@@ -306,7 +317,7 @@ Content-Type: application/json
 ## 5.2 用户登录
 
 ### 接口说明
-使用用户名和密码登录，成功后返回 token。
+使用用户名和密码登录。成功后 JWT **不放在响应体 JSON 中**，而通过 **`Set-Cookie`**（HttpOnly、`Path=/api`）下发；响应体 `data` 仅包含 `tokenType` 与 `user` 信息。
 
 ### 请求信息
 - 方法：`POST`
@@ -334,12 +345,15 @@ Content-Type: application/json
 | password | string | 是 | 密码 |
 
 ### 成功响应
+HTTP 响应头包含 `Set-Cookie: access_token=...`（属性含 `HttpOnly`、`Path=/api`、`SameSite=Lax`；HTTPS 环境下可含 `Secure`）。
+
+响应体示例：
+
 ```json
 {
   "code": 0,
   "message": "登录成功",
   "data": {
-    "token": "jwt-token-string",
     "tokenType": "Bearer",
     "user": {
       "id": 1,
@@ -353,8 +367,7 @@ Content-Type: application/json
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| token | string | JWT 令牌 |
-| tokenType | string | 固定为 `Bearer` |
+| tokenType | string | 固定为 `Bearer`（表示鉴权方式；令牌本体仅在 Cookie 中） |
 | user | object | 当前登录用户信息 |
 
 ### 失败场景
@@ -372,17 +385,16 @@ Content-Type: application/json
 ## 5.3 获取当前登录用户信息
 
 ### 接口说明
-用于页面刷新后恢复登录状态，校验 token 是否有效，并返回当前登录用户信息。
+用于页面刷新后恢复登录状态：浏览器应 **携带 Cookie**（`withCredentials` / 同源 Cookie）；服务端校验 JWT 后返回当前用户。
 
 ### 请求信息
 - 方法：`GET`
 - 路径：`/api/auth/me`
 - 是否需要认证：是
 
-### 请求头
-```http
-Authorization: Bearer <token>
-```
+### 请求头（任选其一）
+- 浏览器：依赖 **Cookie** `access_token`（自动携带，无需手写请求头）。
+- 或：`Authorization: Bearer <token>`（与 Cookie 二选一即可）。
 
 ### 请求参数
 无
@@ -411,16 +423,21 @@ Authorization: Bearer <token>
 
 ---
 
-## 5.4 登出说明
+## 5.4 用户登出
 
-Lab1 阶段不强制要求后端提供登出接口。
+### 接口说明
+清除服务端下发的访问令牌 Cookie，使后续请求不再携带有效 JWT。
 
-推荐前端实现方式：
-- 清除本地保存的 token
-- 清除本地用户信息
-- 跳转到登录页
+### 请求信息
+- 方法：`POST`
+- 路径：`/api/auth/logout`
+- 是否需要认证：否（允许未携带有效 Cookie 时调用，用于幂等清除）
 
-若后续扩展黑名单 token 机制，可增加登出接口。
+### 成功响应
+响应头通过 `Set-Cookie` 将 `access_token` 置空并使 Cookie 失效；响应体为统一 `Result` 成功结构。
+
+### 前端配合
+清除本地展示用用户信息，跳转登录页。若后续扩展服务端 token 黑名单，可在此接口中追加逻辑。
 
 ---
 
@@ -779,18 +796,227 @@ Authorization: Bearer <token>
 
 ---
 
+## 6.5.1 团队与成员管理（Lab2，占位说明）
+
+以下路径由 `TeamController` 暴露，**需登录**（与 `SecurityConfig` 一致：`/api/auth/register`、`/api/auth/login` 除外均要求已认证），但当前仓库中 **`TeamServiceImpl` 尚未实现业务**，方法体仍为 `TODO: Lab2`，请求将失败（通常由全局异常处理为 **HTTP 500**，`code = 50000`）。
+
+| 方法 | 路径 | 预期角色（见 `docs/lab2_dev_plan.md`） |
+|---|---|---|
+| GET | `/api/teams` | 登录用户 |
+| POST | `/api/teams` | 登录用户 |
+| GET | `/api/teams/{teamId}` | 团队成员 |
+| GET | `/api/teams/{teamId}/members` | 团队成员 |
+| POST | `/api/teams/{teamId}/members` | Owner |
+| PUT | `/api/teams/{teamId}/members/{userId}/role` | Owner |
+
+**与 §6.6 的关系**：**团队任务**（`/api/teams/{teamId}/tasks/**`）已在 `TeamTaskServiceImpl` 中实现；仅依赖上表接口**创建团队、拉人**时，需待成员 B 完成 `TeamServiceImpl` 或通过数据库/联调脚本准备 `teams` / `team_members` 数据后再测团队任务。
+
+---
+
+## 6.6 团队任务（Lab2）
+
+路径前缀均为 `/api/teams/{teamId}/tasks`，需登录。实现类为 `TeamTaskController`、`TeamTaskServiceImpl`；数据表见 `docs/database.md` **§13**（`team_tasks`）。
+
+### 6.6.1 列表与详情
+
+#### 团队任务列表
+
+- 方法：`GET`
+- 路径：`/api/teams/{teamId}/tasks`
+- 是否需要认证：是
+- **排序**：结果按 **`dueAt` 升序**，同截止时间再按 **`id` 升序**（稳定顺序；对应 `TeamTaskRepository.findByTeamIdOrderByDueAtAscIdAsc`）。
+- 须为团队成员，否则 `code = 60301`。
+
+成功时 `data` 为 `TeamTaskVO` 数组（`message` 可为 `"success"`）。
+
+#### 团队任务详情
+
+- 方法：`GET`
+- 路径：`/api/teams/{teamId}/tasks/{taskId}`
+- 是否需要认证：是
+- 任务查询使用 **`taskId` + `teamId` 联合条件**（`findByIdAndTeamId`）。路径中的 `taskId` 不属于该 `teamId`、或记录不存在时，统一 `code = 60402`（避免仅用数字 id 误访问其他团队任务）；非团队成员 `code = 60301`。
+
+#### `TeamTaskVO` 展示名字段（列表与详情均返回）
+
+为减少前端再查用户表，服务端在 `TeamTaskServiceImpl` 中批量查询 `UserRepository` 并填充：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| creatorName | string \| null | 创建人用户名；用户表无对应行时为 `null` |
+| assigneeName | string \| null | 负责人用户名；未指派或用户表无对应行时为 `null` |
+
+其余字段与任务实体一致（含 `creatorId`、`assigneeId` 等）。**响应 JSON 时间**：`dueAt`、`createdAt`、`updatedAt` 为 **`yyyy-MM-dd HH:mm:ss`**（与 §2.3 及 `TeamTaskVO` 上 `@JsonFormat` 一致）。
+
+---
+
+**写操作**（创建、完整更新、删除）需当前用户在该团队为 **Admin 或 Owner**（否则 `code = 60302`）。
+
+### 6.6.2 创建团队任务
+
+- 方法：`POST`
+- 路径：`/api/teams/{teamId}/tasks`
+- 是否需要认证：是
+
+### 请求体（`TeamTaskRequest`）
+
+校验注解与实现一致（`@NotBlank` / `@NotNull` / `@Size` 等）。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| title | string | 是 | 标题，1～100 字符 |
+| description | string | 否 | 描述，≤2000 字符 |
+| status | string | 是 | `TODO` / `IN_PROGRESS` / `DONE` |
+| priority | string | 是 | `LOW` / `MEDIUM` / `HIGH` |
+| dueAt | string | 是 | 日期时间字符串；与全局 `spring.jackson.date-format`（默认 `yyyy-MM-dd HH:mm:ss`，见 `application.yml` / `JacksonConfig`）一致。文档与联调示例中亦使用 `2026-06-01T12:00:00` 形式 |
+| assigneeId | number | 否 | 负责人用户 ID；不传或 `null` 表示不指派；若指定则须存在 `team_members(team_id, user_id)` 对应记录（否则 `code = 60403`） |
+
+### 成功响应
+
+服务端将 **`creatorId` 设为当前登录用户**、`teamId` 设为路径参数，并返回新任务主键：
+
+```json
+{
+  "code": 0,
+  "message": "创建成功",
+  "data": { "id": 1 }
+}
+```
+
+### 6.6.3 完整更新团队任务
+
+- 方法：`PUT`
+- 路径：`/api/teams/{teamId}/tasks/{taskId}`
+- 是否需要认证：是
+
+请求体同 6.6.2（`TeamTaskRequest`）。为**全量覆盖**：`assigneeId` 可为 `null` 以取消指派（此时不校验成员表）。`assigneeId` 非空时规则同创建。任务不存在或不在该团队下时 `code = 60402`。
+
+### 成功响应
+
+```json
+{
+  "code": 0,
+  "message": "更新成功",
+  "data": null
+}
+```
+
+### 6.6.4 删除团队任务
+
+- 方法：`DELETE`
+- 路径：`/api/teams/{teamId}/tasks/{taskId}`
+- 是否需要认证：是
+
+不存在时 `code = 60402`。
+
+### 成功响应
+
+```json
+{
+  "code": 0,
+  "message": "删除成功",
+  "data": null
+}
+```
+
+### 6.6.5 仅更新任务状态（Member，且须为任务负责人）
+
+- 方法：`PATCH`
+- 路径：`/api/teams/{teamId}/tasks/{taskId}/status`
+- 是否需要认证：是
+
+与 **6.6.3 `PUT` 完整更新** 为**两个独立入口**：本接口**只接受 `status`**，不得用于修改标题、描述、优先级、截止时间、负责人等字段（那些仅能通过 Admin/Owner 的 `PUT` 修改）。
+
+### 请求体（`UpdateTeamTaskStatusRequest`）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| status | string | 是 | `TODO` / `IN_PROGRESS` / `DONE` |
+
+### 权限与错误码
+
+- 须为团队成员，否则 `code = 60301`
+- 须为当前任务的 **负责人**（`assignee_id` 等于当前用户；由 `TeamPermissionService.requireTaskAssignee` 校验）。**未指派**（`assignee_id` 为空）或非负责人时 `code = 60304`
+- 任务不存在或不属于该团队时 `code = 60402`
+
+HTTP 状态码与 `BusinessExceptionHttpStatusMapper` 一致（如 `60301`/`60302`/`60304`→403，`60402`→404，`60403`→400），见 §2.6。
+
+### 成功响应
+
+```json
+{
+  "code": 0,
+  "message": "状态更新成功",
+  "data": null
+}
+```
+
+### 6.6.6 我的任务（跨团队聚合）
+
+- 方法：`GET`
+- 路径：`/api/my-tasks`
+- 是否需要认证：是
+- **数据范围**：仅包含 `team_tasks.assignee_id` 等于**当前用户**的记录。创建/更新团队任务时在请求体中正确设置 `assigneeId` 后，被指派的成员即可在本接口看到对应任务（见 **6.6.2 / 6.6.3**）。
+- **排序**：按 `dueAt` 升序，同截止时间再按任务 `id` 升序。
+- 成功时 `data` 为 `MyTaskItemVO` 数组；无指派任务时为空数组。
+
+#### `MyTaskItemVO`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| taskId | number | 团队任务主键 |
+| teamId | number | 来源团队 id |
+| teamName | string \| null | 团队名称；团队记录不存在时为 `null` |
+| title | string | 标题 |
+| status | string | `TODO` / `IN_PROGRESS` / `DONE` |
+| priority | string | `LOW` / `MEDIUM` / `HIGH` |
+| dueAt | string | `yyyy-MM-dd HH:mm:ss` |
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": [
+    {
+      "taskId": 1,
+      "teamId": 100,
+      "teamName": "示例团队",
+      "title": "任务标题",
+      "status": "TODO",
+      "priority": "MEDIUM",
+      "dueAt": "2026-06-01 12:00:00"
+    }
+  ]
+}
+```
+
+---
+
 ## 7. 接口鉴权规则汇总
 
 | 接口 | 是否需要登录 |
 |---|---|
 | POST /api/auth/register | 否 |
 | POST /api/auth/login | 否 |
+| POST /api/auth/logout | 否 |
 | GET /api/auth/me | 是 |
 | GET /api/tasks | 是 |
 | GET /api/tasks/{id} | 是 |
 | POST /api/tasks | 是 |
 | PUT /api/tasks/{id} | 是 |
 | DELETE /api/tasks/{id} | 是 |
+| GET /api/my-tasks | 是 |
+| GET /api/teams | 是（业务见 §6.5.1，当前占位） |
+| POST /api/teams | 是（业务见 §6.5.1，当前占位） |
+| GET /api/teams/{teamId} | 是（业务见 §6.5.1，当前占位） |
+| GET /api/teams/{teamId}/members | 是（业务见 §6.5.1，当前占位） |
+| POST /api/teams/{teamId}/members | 是（业务见 §6.5.1，当前占位） |
+| PUT /api/teams/{teamId}/members/{userId}/role | 是（业务见 §6.5.1，当前占位） |
+| GET /api/teams/{teamId}/tasks | 是 |
+| GET /api/teams/{teamId}/tasks/{taskId} | 是 |
+| POST /api/teams/{teamId}/tasks | 是（Admin/Owner） |
+| PUT /api/teams/{teamId}/tasks/{taskId} | 是（Admin/Owner） |
+| PATCH /api/teams/{teamId}/tasks/{taskId}/status | 是（负责人 Member） |
+| DELETE /api/teams/{teamId}/tasks/{taskId} | 是（Admin/Owner） |
 
 ---
 
@@ -804,13 +1030,10 @@ Authorization: Bearer <token>
 - 页面刷新后，前端调用 `/api/auth/me` 恢复当前用户状态
 - 若 `token` 无效，则前端清空本地登录状态并跳转登录页
 
-### 8.2 用户隔离
-所有任务相关接口必须基于当前登录用户身份进行查询和操作。
+### 8.2 用户隔离与团队权限
 
-禁止以下做法：
-- 前端传 `userId`
-- 后端信任前端传入的 `userId`
-- 通过接口查看或修改其他用户任务
+- **个人任务**（`/api/tasks`）：必须基于**当前登录用户**查询与修改；禁止依赖前端传入的 `userId` 作为权限依据（见各接口实现）。
+- **团队与团队任务**（`/api/teams/**`）：当前用户身份仍来自 JWT；团队资源权限由服务端按 `team_members` 与 `TeamPermissionService` 校验（详见 §6.5.1、§6.6）。
 
 ### 8.3 错误提示
 前端需根据接口返回的 `code` 和 `message` 做合理提示：
@@ -873,14 +1096,12 @@ Authorization: Bearer <token>
 ---
 
 ## 11. 后续可扩展方向
-当前文档为 Lab1 最小实现版本。后续可以扩展：
+在**当前已实现**（个人任务 + 团队任务 API + 我的任务聚合 + 团队/成员路由占位）基础上，仍可扩展例如：
 
-- 任务指派给其他成员
-- 团队/项目维度的任务归属
-- 任务依赖关系
-- 操作日志
-- 更细粒度的权限控制
-- 由请求参数指定排序字段/顺序、全文检索、批量操作等（当前已实现固定排序与标题关键字子序列检索，见 §6.1）
+- **团队与成员**：完成 §6.5.1 所列接口的业务实现（取代占位）
+- 个人任务侧：**跨用户指派**（当前个人任务仅归属 `user_id`）
+- 任务依赖、评论、操作日志
+- 由请求参数指定排序字段/顺序、全文检索、批量操作等（个人任务列表当前为固定排序与标题关键字子序列匹配，见 §6.1）
 
 ---
 
@@ -889,10 +1110,24 @@ Authorization: Bearer <token>
 | 模块 | 方法 | 路径 | 说明 |
 |---|---|---|---|
 | Auth | POST | /api/auth/register | 用户注册 |
-| Auth | POST | /api/auth/login | 用户登录 |
+| Auth | POST | /api/auth/login | 用户登录（JWT 见 Set-Cookie） |
+| Auth | POST | /api/auth/logout | 登出（清除 Cookie） |
 | Auth | GET | /api/auth/me | 获取当前登录用户 |
 | Task | GET | /api/tasks | 获取任务列表 |
 | Task | GET | /api/tasks/{id} | 获取任务详情 |
 | Task | POST | /api/tasks | 创建任务 |
 | Task | PUT | /api/tasks/{id} | 更新任务 |
 | Task | DELETE | /api/tasks/{id} | 删除任务 |
+| Team | GET | /api/teams | 团队列表（当前 `TeamController` 占位，见 §6.5.1） |
+| Team | POST | /api/teams | 创建团队（占位，见 §6.5.1） |
+| Team | GET | /api/teams/{teamId} | 团队详情（占位，见 §6.5.1） |
+| Team | GET | /api/teams/{teamId}/members | 成员列表（占位，见 §6.5.1） |
+| Team | POST | /api/teams/{teamId}/members | 添加成员（占位，见 §6.5.1） |
+| Team | PUT | /api/teams/{teamId}/members/{userId}/role | 修改成员角色（占位，见 §6.5.1） |
+| MyTask | GET | /api/my-tasks | 跨团队「我的任务」（assignee 为当前用户） |
+| TeamTask | GET | /api/teams/{teamId}/tasks | 团队任务列表 |
+| TeamTask | GET | /api/teams/{teamId}/tasks/{taskId} | 团队任务详情 |
+| TeamTask | POST | /api/teams/{teamId}/tasks | 创建团队任务（Admin/Owner） |
+| TeamTask | PUT | /api/teams/{teamId}/tasks/{taskId} | 完整更新团队任务（Admin/Owner） |
+| TeamTask | PATCH | /api/teams/{teamId}/tasks/{taskId}/status | 仅更新状态（任务负责人 Member） |
+| TeamTask | DELETE | /api/teams/{teamId}/tasks/{taskId} | 删除团队任务（Admin/Owner） |

@@ -1,6 +1,6 @@
 # Lab2 开发方案（第 4 组）
 
-> 截止日期：**2025-05-05（周二）23:59**
+> 截止日期：**2026-05-05（周二）23:59**
 > 基础前提：在 Lab1（`com.example.lab1`）现有前后端基础上增量扩展
 > 包名约定：保留 `com.example.lab1`，不做大规模重命名
 
@@ -38,7 +38,7 @@
 | Service 接口 | `service/TeamService.java` `service/TeamTaskService.java` `service/MyTaskQueryService.java` `service/TeamPermissionService.java` | Javadoc 已写，方法签名已定 |
 | Service Impl | `service/impl/TeamServiceImpl.java` `service/impl/TeamTaskServiceImpl.java` `service/impl/MyTaskQueryServiceImpl.java` `service/impl/TeamPermissionServiceImpl.java` | 全部 `throw UnsupportedOperationException("TODO: Lab2")` |
 | Controller | `controller/TeamController.java` `controller/TeamTaskController.java` `controller/MyTaskController.java` | 路由注解与 `@Valid` 已挂，方法体待实现 |
-| ErrorCode | `common/ErrorCode.java` 新增 60xxx 段 | `NOT_TEAM_MEMBER(60301)` `REQUIRE_ADMIN(60302)` `REQUIRE_OWNER(60303)` `NOT_TASK_ASSIGNEE(60304)` `ALREADY_MEMBER(60901)` `TEAM_NOT_FOUND(60401)` `TEAM_TASK_NOT_FOUND(60402)` |
+| ErrorCode | `common/ErrorCode.java` 新增 60xxx 段 | `NOT_TEAM_MEMBER(60301)` `REQUIRE_ADMIN(60302)` `REQUIRE_OWNER(60303)` `NOT_TASK_ASSIGNEE(60304)` `ALREADY_MEMBER(60901)` `TEAM_NOT_FOUND(60401)` `TEAM_TASK_NOT_FOUND(60402)` `ASSIGNEE_NOT_TEAM_MEMBER(60403)` |
 | Test | `test/.../service/TeamServiceImplTest.java` `test/.../controller/TeamControllerWebTest.java` | 空壳，含测试用例注释提示 |
 
 ### 2.3 前端骨架

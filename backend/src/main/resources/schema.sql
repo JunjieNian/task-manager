@@ -1,5 +1,4 @@
--- Lab1 数据库初始化脚本
--- 对应 docs/database.md 第 9 节
+-- Lab1 + Lab2 数据库初始化脚本（表结构见 docs/database.md：users/tasks 及 Lab2 各表）
 -- 注意：此文件仅供手动执行参考，不会被 Spring Boot 自动运行
 --       开发阶段建表由 spring.jpa.hibernate.ddl-auto=update 自动完成
 

@@ -1,10 +1,13 @@
 package com.example.lab1.dto;
 
 import com.example.lab1.entity.TeamTask;
+
 import com.fasterxml.jackson.annotation.JsonFormat;
+
 import lombok.Getter;
 import lombok.Setter;
 
+import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
@@ -14,7 +17,9 @@ import java.time.LocalDateTime;
  */
 @Getter
 @Setter
-public class MyTaskItemVO {
+public class MyTaskItemVO implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private Long taskId;
     private Long teamId;

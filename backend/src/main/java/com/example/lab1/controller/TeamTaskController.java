@@ -6,11 +6,14 @@ import com.example.lab1.dto.TeamTaskVO;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.TeamTaskService;
+
 import jakarta.validation.Valid;
+
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-import java.util.Map;
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 
 /**
  * 团队任务接口。
@@ -40,45 +43,57 @@ public class TeamTaskController {
 
     /** GET /api/teams/{teamId}/tasks */
     @GetMapping
-    public Result<List<TeamTaskVO>> list(@PathVariable long teamId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+    public Result<ArrayList<TeamTaskVO>> list(@PathVariable long teamId) {
+        long userId = currentUserIdProvider.currentUserId();
+        return Result.success(new ArrayList<>(teamTaskService.listTasks(userId, teamId)));
     }
 
     /** GET /api/teams/{teamId}/tasks/{taskId} */
     @GetMapping("/{taskId}")
     public Result<TeamTaskVO> getById(@PathVariable long teamId, @PathVariable long taskId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        return Result.success(teamTaskService.getTask(userId, teamId, taskId));
     }
 
     /** POST /api/teams/{teamId}/tasks */
     @PostMapping
-    public Result<Map<String, Long>> create(
+    public Result<LinkedHashMap<String, Long>> create(
             @PathVariable long teamId,
             @Valid @RequestBody TeamTaskRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        long newId = teamTaskService.createTask(userId, teamId, request);
+        LinkedHashMap<String, Long> data = new LinkedHashMap<>();
+        data.put("id", newId);
+        return Result.success("创建成功", data);
     }
 
     /** PUT /api/teams/{teamId}/tasks/{taskId} */
     @PutMapping("/{taskId}")
-    public Result<Void> update(
+    public Result<Serializable> update(
             @PathVariable long teamId,
             @PathVariable long taskId,
             @Valid @RequestBody TeamTaskRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        teamTaskService.updateTask(userId, teamId, taskId, request);
+        return Result.successWithoutData("更新成功");
     }
 
     /** PATCH /api/teams/{teamId}/tasks/{taskId}/status */
     @PatchMapping("/{taskId}/status")
-    public Result<Void> patchStatus(
+    public Result<Serializable> patchStatus(
             @PathVariable long teamId,
             @PathVariable long taskId,
             @Valid @RequestBody UpdateTeamTaskStatusRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        long userId = currentUserIdProvider.currentUserId();
+        teamTaskService.patchStatus(userId, teamId, taskId, request);
+        return Result.successWithoutData("状态更新成功");
     }
 
     /** DELETE /api/teams/{teamId}/tasks/{taskId} */
     @DeleteMapping("/{taskId}")
-    public Result<Void> delete(@PathVariable long teamId, @PathVariable long taskId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+    public Result<Serializable> delete(@PathVariable long teamId, @PathVariable long taskId) {
+        long userId = currentUserIdProvider.currentUserId();
+        teamTaskService.deleteTask(userId, teamId, taskId);
+        return Result.successWithoutData("删除成功");
     }
 }

@@ -1,8 +1,11 @@
 package com.example.lab1.dto;
 
 import com.example.lab1.entity.User;
+
 import lombok.Getter;
 import lombok.Setter;
+
+import java.io.Serializable;
 
 /**
  * 用户视图对象，对应 api.md §4.1。
@@ -10,7 +13,9 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-public class UserVO {
+public class UserVO implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private Long id;
     private String username;

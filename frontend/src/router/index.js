@@ -1,72 +1,14 @@
-import { createRouter, createWebHistory } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
-import LoginView from '@/views/LoginView.vue'
-import RegisterView from '@/views/RegisterView.vue'
+  router.beforeEach((to, from, next) => {
+    const authStore = useAuthStore()
+    const isLogin = !!authStore.userInfo
 
-const routes = [
-  { path: '/', redirect: '/my-tasks' },
-  { path: '/login', name: 'Login', component: LoginView },
-  { path: '/register', name: 'Register', component: RegisterView },
-  {
-    path: '/tasks',
-    name: 'TaskList',
-    component: () => import('@/views/TaskListView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/tasks/create',
-    name: 'TaskCreate',
-    component: () => import('@/views/TaskEditView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/tasks/:id',
-    name: 'TaskDetail',
-    component: () => import('@/views/TaskDetailView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/tasks/:id/edit',
-    name: 'TaskEdit',
-    component: () => import('@/views/TaskEditView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/teams',
-    name: 'MyTeams',
-    component: () => import('@/views/MyTeamsView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/teams/:id',
-    name: 'TeamSpace',
-    component: () => import('@/views/TeamSpaceView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/my-tasks',
-    name: 'MyTask',
-    component: () => import('@/views/MyTaskView.vue'),
-    meta: { requiresAuth: true }
-  }
-]
+    if (to.meta.requiresAuth && !isLogin) {
+      next('/login')
+    } else if (isLogin && (to.path === '/login' || to.path === '/register')) {
+      next('/my-tasks')
+    } else {
+      next()
+    }
+  })
 
-const router = createRouter({
-  history: createWebHistory(),
-  routes
-})
-
-router.beforeEach((to, from, next) => {
-  const authStore = useAuthStore()
-  const isLogin = !!authStore.token
-
-  if (to.meta.requiresAuth && !isLogin) {
-    next('/login')
-  } else if (isLogin && (to.path === '/login' || to.path === '/register')) {
-    next('/my-tasks')
-  } else {
-    next()
-  }
-})
-
-export default router
+  export default router
