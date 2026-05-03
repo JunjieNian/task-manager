@@ -103,7 +103,7 @@ watch(
       form.priority = task.priority || 'MEDIUM'
       form.status = task.status || 'TODO'
       form.assigneeId = task.assigneeId || ''
-      form.dueDate = task.dueAt ? task.dueAt.split(' ')[0] : ''
+      form.dueDate = task.dueAt ? task.dueAt.split(/[T ]/)[0] : ''
     } else {
       isEdit.value = false
       form.title = ''
