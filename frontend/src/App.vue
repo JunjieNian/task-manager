@@ -5,9 +5,32 @@
         <span class="top-bar__logo" aria-hidden="true" />
         <div class="top-bar__titles">
           <div class="top-bar__title">协作式任务管理系统</div>
-          <div class="top-bar__subtitle">Lab1 · 任务协作</div>
+          <div class="top-bar__subtitle">Lab2 · 团队协作</div>
         </div>
       </div>
+      <nav v-if="isLoggedIn" class="top-bar__nav">
+        <router-link
+          to="/my-tasks"
+          class="top-bar__nav-link"
+          :class="{ 'is-active': route.path.startsWith('/my-tasks') }"
+        >
+          我的任务
+        </router-link>
+        <router-link
+          to="/tasks"
+          class="top-bar__nav-link"
+          :class="{ 'is-active': route.path.startsWith('/tasks') }"
+        >
+          个人任务
+        </router-link>
+        <router-link
+          to="/teams"
+          class="top-bar__nav-link"
+          :class="{ 'is-active': route.path.startsWith('/teams') }"
+        >
+          我的团队
+        </router-link>
+      </nav>
       <div v-if="isLoggedIn" class="top-bar__actions">
         <span class="top-bar__user">{{ username }}</span>
         <el-button class="logout-btn" @click="handleLogout">退出登录</el-button>
@@ -22,10 +45,11 @@
 
 <script setup>
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
@@ -48,11 +72,12 @@ async function handleLogout() {
   position: sticky;
   top: 0;
   z-index: 100;
-  height: 56px;
-  padding: 0 var(--space-4);
+  padding: 12px var(--space-4);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
   box-sizing: border-box;
   border-bottom: 1px solid var(--border);
   background: linear-gradient(
@@ -104,6 +129,35 @@ async function handleLogout() {
   line-height: 1;
 }
 
+.top-bar__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  justify-content: center;
+}
+
+.top-bar__nav-link {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  text-decoration: none;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.top-bar__nav-link:hover,
+.top-bar__nav-link.is-active {
+  color: var(--text);
+  border-color: rgba(72, 166, 255, 0.35);
+  background: rgba(72, 166, 255, 0.12);
+  box-shadow: 0 0 0 3px rgba(72, 166, 255, 0.08);
+}
+
 .top-bar__actions {
   display: flex;
   align-items: center;
@@ -142,5 +196,13 @@ async function handleLogout() {
   min-height: calc(100vh - 56px);
   padding: var(--space-4);
   box-sizing: border-box;
+}
+
+@media (max-width: 920px) {
+  .top-bar__nav {
+    width: 100%;
+    justify-content: flex-start;
+    order: 3;
+  }
 }
 </style>
