@@ -5,7 +5,10 @@
         <h2 class="page-header__title">团队空间</h2>
         <p class="page-header__hint">{{ currentTeam?.name || '正在加载团队...' }}</p>
       </div>
-      <el-button type="primary" @click="reloadAll" :loading="loading">刷新</el-button>
+      <div class="page-header__actions">
+        <el-button @click="router.push('/teams')">返回团队列表</el-button>
+        <el-button type="primary" @click="reloadAll" :loading="loading">刷新</el-button>
+      </div>
     </div>
 
     <el-row :gutter="20">
@@ -199,7 +202,7 @@
 
 <script setup>
 import { ref, reactive, onMounted, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTeamStore } from '@/stores/team'
 import { teamTaskApi } from '@/api/teamTask'
@@ -215,6 +218,7 @@ import {
 } from '@/constants/task'
 
 const route = useRoute()
+const router = useRouter()
 const teamStore = useTeamStore()
 const teamId = String(route.params.id || '')
 

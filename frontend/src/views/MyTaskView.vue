@@ -24,7 +24,7 @@
         <div class="task-section__header">
           <div>
             <div class="task-section__title">分配给我的团队任务</div>
-            <div class="task-section__subtitle">来源于 `/api/my-tasks` 的跨团队聚合视图</div>
+            <div class="task-section__subtitle">汇总所有团队中分配给你的任务</div>
           </div>
           <el-button :loading="myTaskStore.loading" @click="loadTeamTasks">刷新</el-button>
         </div>
@@ -83,7 +83,7 @@
         <div class="task-section__header">
           <div>
             <div class="task-section__title">个人任务</div>
-            <div class="task-section__subtitle">沿用 Lab1 `/api/tasks` 能力，保留原有个人任务入口</div>
+            <div class="task-section__subtitle">你自己创建的个人待办事项</div>
           </div>
           <el-button :loading="taskStore.loading" @click="loadPersonalTasks">刷新</el-button>
         </div>
@@ -189,7 +189,7 @@ const summaryCards = computed(() => {
     {
       label: '团队任务',
       value: teamTasks.length,
-      hint: '来自跨团队聚合接口 `/api/my-tasks`'
+      hint: '来自各团队分配给你的任务'
     },
     {
       label: '进行中',
