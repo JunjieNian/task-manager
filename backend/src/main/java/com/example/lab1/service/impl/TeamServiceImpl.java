@@ -12,6 +12,7 @@ import com.example.lab1.entity.TeamRole;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamRepository;
+import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
 import com.example.lab1.service.TeamPermissionService;
 import com.example.lab1.service.TeamService;
@@ -41,6 +42,9 @@ public class TeamServiceImpl implements TeamService {
     private UserRepository userRepository;
 
     @Autowired
+    private TeamTaskRepository teamTaskRepository;
+
+    @Autowired
     private TeamPermissionService teamPermissionService;
 
     // ==================== 团队列表与创建 ====================
@@ -61,6 +65,8 @@ public class TeamServiceImpl implements TeamService {
                 .map(team -> {
                     TeamVO vo = TeamVO.fromEntity(team);
                     vo.setCurrentUserRole(roleMap.get(team.getId()));
+                    vo.setMemberCount(teamMemberRepository.findByTeamId(team.getId()).size());
+                    vo.setTaskCount(teamTaskRepository.findByTeamId(team.getId()).size());
                     return vo;
                 })
                 .collect(Collectors.toList());
