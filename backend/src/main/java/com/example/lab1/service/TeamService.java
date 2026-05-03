@@ -46,4 +46,9 @@ public interface TeamService {
      * 与「Member 修改任务状态」拆成两个独立入口，不走同一个更新接口。
      */
     void updateMemberRole(long userId, long teamId, long targetUserId, UpdateTeamMemberRoleRequest request);
+
+    /**
+     * 移除成员（Owner 专用，不能移除自己）。
+     */
+    void removeMember(long userId, long teamId, long targetUserId);
 }

@@ -17,7 +17,7 @@ const TEAM_ROLE_TAG_TYPE_MAP = {
 }
 
 export function teamRoleLabel(role) {
-  return TEAM_ROLE_LABEL_MAP[role] || role || '待联调'
+  return TEAM_ROLE_LABEL_MAP[role] || role || '未知角色'
 }
 
 export function teamRoleTagType(role) {

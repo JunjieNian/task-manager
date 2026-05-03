@@ -129,9 +129,9 @@ const summaryCards = computed(() => {
       hint: '可参与团队管理的团队数量'
     },
     {
-      label: '待联调角色',
-      value: teams.filter(team => !team.role).length,
-      hint: '若后端暂未返回角色，会先显示占位标签'
+      label: '普通成员',
+      value: teams.filter(team => team.role === 'MEMBER').length,
+      hint: '作为 Member 参与的团队数量'
     }
   ]
 })

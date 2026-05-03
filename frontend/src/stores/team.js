@@ -43,10 +43,6 @@ export const useTeamStore = defineStore('team', {
       }
     },
 
-    // TODO: fetchTeamDetail(teamId)
-    // TODO: fetchMembers(teamId)
-    // TODO: addMember(teamId, data)
-    // TODO: updateMemberRole(teamId, userId, data)
     // 实现团队详情获取
     async fetchTeamDetail(teamId) {
       try {
