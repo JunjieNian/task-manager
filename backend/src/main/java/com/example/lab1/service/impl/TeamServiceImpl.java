@@ -1,54 +1,168 @@
 package com.example.lab1.service.impl;
 
+import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.AddTeamMemberRequest;
 import com.example.lab1.dto.TeamCreateRequest;
 import com.example.lab1.dto.TeamMemberVO;
 import com.example.lab1.dto.TeamVO;
 import com.example.lab1.dto.UpdateTeamMemberRoleRequest;
+import com.example.lab1.entity.Team;
+import com.example.lab1.entity.TeamMember;
+import com.example.lab1.entity.TeamRole;
+import com.example.lab1.exception.BusinessException;
+import com.example.lab1.repository.TeamMemberRepository;
+import com.example.lab1.repository.TeamRepository;
+import com.example.lab1.repository.UserRepository;
+import com.example.lab1.service.TeamPermissionService;
 import com.example.lab1.service.TeamService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
- * {@link TeamService} 实现。
+ * {@link TeamService} 实现——团队创建、查询及成员管理。
  *
- * <p>TODO: Lab2 — 注入 TeamRepository, TeamMemberRepository,
- * TeamPermissionService, UserRepository，实现各方法。
+ * <p>依赖 {@link TeamPermissionService} 进行权限校验，
+ * 本类专注于业务流程编排。</p>
  */
 @Service
 public class TeamServiceImpl implements TeamService {
 
-    // TODO: 注入依赖
+    @Autowired
+    private TeamRepository teamRepository;
+
+    @Autowired
+    private TeamMemberRepository teamMemberRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private TeamPermissionService teamPermissionService;
+
+    // ==================== 团队列表与创建 ====================
 
     @Override
     public List<TeamVO> listTeams(long userId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        List<TeamMember> memberships = teamMemberRepository.findByUserId(userId);
+        List<Long> teamIds = memberships.stream()
+                .map(TeamMember::getTeamId)
+                .collect(Collectors.toList());
+        if (teamIds.isEmpty()) {
+            return List.of();
+        }
+        List<Team> teams = teamRepository.findAllById(teamIds);
+        return teams.stream()
+                .map(TeamVO::fromEntity)
+                .collect(Collectors.toList());
     }
 
+    @Transactional
     @Override
     public long createTeam(long userId, TeamCreateRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        Team team = new Team();
+        team.setName(request.getName());
+        team = teamRepository.save(team);
+
+        TeamMember member = new TeamMember();
+        member.setTeamId(team.getId());
+        member.setUserId(userId);
+        member.setRole(TeamRole.OWNER);
+        teamMemberRepository.save(member);
+
+        return team.getId();
     }
 
+    // ==================== 团队详情 ====================
     @Override
     public TeamVO getTeam(long userId, long teamId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        // 1. 校验是否为团队成员（非成员会抛异常）
+        teamPermissionService.requireMembership(teamId, userId);
+
+        // 2. 查询团队，不存在则抛 TEAM_NOT_FOUND
+        Team team = teamRepository.findById(teamId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.TEAM_NOT_FOUND,
+                        "团队不存在"));
+
+        // 3. 转换为 VO 返回
+        return TeamVO.fromEntity(team);
     }
 
+    // ==================== 成员列表 ====================
     @Override
     public List<TeamMemberVO> listMembers(long userId, long teamId) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        teamPermissionService.requireMembership(teamId, userId);
+
+        List<TeamMember> members = teamMemberRepository.findByTeamId(teamId);
+        return members.stream()
+                .map(member -> {
+                    TeamMemberVO vo = TeamMemberVO.fromEntity(member);
+                    // 补全用户名
+                    userRepository.findById(member.getUserId())
+                            .ifPresent(user -> vo.setUsername(user.getUsername()));
+                    return vo;
+                })
+                .collect(Collectors.toList());
     }
 
+    // ==================== 添加成员 ====================
     @Override
     public void addMember(long userId, long teamId, AddTeamMemberRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+        // 1. 操作者必须是 OWNER
+        teamPermissionService.requireOwner(teamId, userId);
+
+        // 2. 不允许直接添加 OWNER
+        if (request.getRole() == TeamRole.OWNER) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "不能直接添加拥有者");
+        }
+
+        // 3. 目标用户必须存在
+        userRepository.findById(request.getUserId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_ERROR, "用户不存在"));
+
+        // 4. 防止重复添加
+        teamMemberRepository.findByTeamIdAndUserId(teamId, request.getUserId())
+                .ifPresent(existing -> {
+                    throw new BusinessException(ErrorCode.ALREADY_MEMBER, "该用户已是团队成员");
+                });
+
+        // 5. 插入成员
+        TeamMember member = new TeamMember();
+        member.setTeamId(teamId);
+        member.setUserId(request.getUserId());
+        member.setRole(request.getRole());
+        teamMemberRepository.save(member);
     }
 
+    // ==================== 修改成员角色 ====================
     @Override
     public void updateMemberRole(long userId, long teamId, long targetUserId,
-            UpdateTeamMemberRoleRequest request) {
-        throw new UnsupportedOperationException("TODO: Lab2");
+                                 UpdateTeamMemberRoleRequest request) {
+        // 1. 操作者必须是 OWNER
+        teamPermissionService.requireOwner(teamId, userId);
+
+        // 2. 不能修改自己的角色
+        if (userId == targetUserId) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "不能修改自己的角色");
+        }
+
+        // 3. 不能设为 OWNER
+        if (request.getRole() == TeamRole.OWNER) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "不能将成员设为拥有者");
+        }
+
+        // 4. 查找目标成员
+        TeamMember targetMember = teamMemberRepository
+                .findByTeamIdAndUserId(teamId, targetUserId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.NOT_TEAM_MEMBER, "目标用户不是团队成员"));
+
+        // 5. 更新角色
+        targetMember.setRole(request.getRole());
+        teamMemberRepository.save(targetMember);
     }
 }
