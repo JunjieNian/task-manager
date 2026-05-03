@@ -52,7 +52,7 @@ const handleSubmit = async () => {
   }
   try {
     loading.value = true
-    await teamApi.updateMemberRole(props.teamId, props.member.id, { role: selectedRole.value })
+    await teamApi.updateMemberRole(props.teamId, props.member.userId, { role: selectedRole.value })
     ElMessage.success('角色修改成功')
     emit('role-updated')
     closeDialog()
