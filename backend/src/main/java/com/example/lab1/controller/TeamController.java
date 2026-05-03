@@ -89,4 +89,14 @@
           teamService.updateMemberRole(currentUserId, teamId, userId, request);
           return Result.success(null);
       }
+
+      /** DELETE /api/teams/{teamId}/members/{userId} */
+      @DeleteMapping("/{teamId}/members/{userId}")
+      public Result<Serializable> removeMember(
+              @PathVariable long teamId,
+              @PathVariable long userId) {
+          long currentUserId = currentUserIdProvider.currentUserId();
+          teamService.removeMember(currentUserId, teamId, userId);
+          return Result.successWithoutData("成员已移除");
+      }
   }

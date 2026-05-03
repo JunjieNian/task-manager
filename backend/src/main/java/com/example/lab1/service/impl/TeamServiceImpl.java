@@ -194,4 +194,21 @@ public class TeamServiceImpl implements TeamService {
         targetMember.setRole(request.getRole());
         teamMemberRepository.save(targetMember);
     }
+
+    // ==================== 移除成员 ====================
+    @Override
+    public void removeMember(long userId, long teamId, long targetUserId) {
+        teamPermissionService.requireOwner(teamId, userId);
+
+        if (userId == targetUserId) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "不能移除自己");
+        }
+
+        TeamMember targetMember = teamMemberRepository
+                .findByTeamIdAndUserId(teamId, targetUserId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.NOT_TEAM_MEMBER, "目标用户不是团队成员"));
+
+        teamMemberRepository.delete(targetMember);
+    }
 }

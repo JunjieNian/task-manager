@@ -34,14 +34,13 @@
                 <el-tag :type="roleTagType(row.role)">{{ normalizeRole(row.role) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="140">
+            <el-table-column label="操作" width="200">
               <template #default="{ row }">
-                <el-button
-                  v-if="currentUserRole === 'Owner' && row.id !== currentTeam?.currentUserId"
-                  type="primary"
-                  size="mini"
-                  @click="openRoleDialog(row)"
-                >修改角色</el-button>
+                <template v-if="currentUserRole === 'Owner' && row.userId !== currentUserId">
+                  <el-button type="primary" size="small" @click="openRoleDialog(row)">修改角色</el-button>
+                  <el-button type="danger" size="small" @click="confirmRemoveMember(row)">移除</el-button>
+                </template>
+                <span v-else-if="row.userId === currentUserId" class="self-tag">我</span>
               </template>
             </el-table-column>
           </el-table>
@@ -136,21 +135,31 @@
                 <el-button
                   v-if="['Admin', 'Owner'].includes(currentUserRole)"
                   type="primary"
-                  size="mini"
+                  size="small"
                   @click="openTaskDialog(row)"
                 >编辑</el-button>
                 <el-button
                   v-if="['Admin', 'Owner'].includes(currentUserRole)"
                   type="danger"
-                  size="mini"
+                  size="small"
                   @click="confirmDeleteTask(row)"
                 >删除</el-button>
                 <el-button
-                  v-if="canUpdateStatus(row)"
+                  v-if="canUpdateStatus(row) && row.status !== 'DONE'"
                   type="success"
-                  size="mini"
+                  size="small"
+                  @click="completeTask(row)"
+                >完成</el-button>
+                <el-button
+                  v-if="canUpdateStatus(row) && row.status === 'DONE'"
+                  size="small"
                   @click="changeTaskStatus(row)"
-                >修改状态</el-button>
+                >重新开始</el-button>
+                <el-button
+                  v-if="canUpdateStatus(row) && row.status === 'TODO'"
+                  size="small"
+                  @click="changeTaskStatus(row)"
+                >开始</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -205,6 +214,8 @@ import { ref, reactive, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTeamStore } from '@/stores/team'
+import { useAuthStore } from '@/stores/auth'
+import { teamApi } from '@/api/team'
 import { teamTaskApi } from '@/api/teamTask'
 import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
 import MemberRoleDialog from '@/components/MemberRoleDialog.vue'
@@ -220,7 +231,9 @@ import {
 const route = useRoute()
 const router = useRouter()
 const teamStore = useTeamStore()
+const authStore = useAuthStore()
 const teamId = String(route.params.id || '')
+const currentUserId = computed(() => authStore.userInfo?.id)
 
 const currentTeam = ref(null)
 const members = ref([])
@@ -319,12 +332,39 @@ const submitAddMember = async () => {
 }
 
 const openRoleDialog = (member) => {
-  if (member.id === currentTeam.value?.currentUserId) {
+  if (member.userId === currentUserId.value) {
     ElMessage.warning('不能修改自己的角色')
     return
   }
   editingMember.value = member
   roleDialogVisible.value = true
+}
+
+const completeTask = async (task) => {
+  try {
+    await teamTaskApi.patchStatus(teamId, task.id, { status: 'DONE' })
+    ElMessage.success('任务已完成')
+    await fetchTasks()
+  } catch {
+    ElMessage.error('操作失败')
+  }
+}
+
+const confirmRemoveMember = async (member) => {
+  try {
+    await ElMessageBox.confirm(
+      `确认将 ${member.username} 移出团队？`,
+      '移除成员',
+      { confirmButtonText: '确认移除', cancelButtonText: '取消', type: 'warning' }
+    )
+    await teamApi.removeMember(teamId, member.userId)
+    ElMessage.success('成员已移除')
+    await fetchMembers()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('移除失败')
+    }
+  }
 }
 
 const openTaskDialog = (task = null) => {
@@ -350,11 +390,8 @@ const confirmDeleteTask = async (task) => {
 }
 
 const canUpdateStatus = (task) => {
-  // Admin/Owner 可以修改所有任务状态
   if (['Admin', 'Owner'].includes(currentUserRole.value)) return true
-  // Member 只能修改自己负责的任务状态
-  return task.assigneeId === currentTeam.value?.currentUserId ||
-         task.assignee?.id === currentTeam.value?.currentUserId
+  return task.assigneeId === currentUserId.value
 }
 
 const changeTaskStatus = async (task) => {
@@ -376,7 +413,7 @@ const changeTaskStatus = async (task) => {
 const getAssigneeName = (task) => {
   if (task.assigneeName) return task.assigneeName
   if (task.assignee?.username) return task.assignee.username
-  const member = members.value.find(m => m.id === task.assigneeId)
+  const member = members.value.find(m => m.userId === task.assigneeId)
   return member?.username || '未分配'
 }
 
