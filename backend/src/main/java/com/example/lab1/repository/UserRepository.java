@@ -1,9 +1,11 @@
 package com.example.lab1.repository;
 
 import com.example.lab1.entity.User;
-import java.util.Optional;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
 
 /**
  * 用户持久化接口，对应 {@code users} 表。

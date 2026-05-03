@@ -2,13 +2,11 @@
 
 ## 1. 项目简介
 
-本项目是软件工程课程 Lab1 的前后端分离实验项目，实现一个最小可运行的协作式任务管理系统。当前版本已覆盖：
+本项目是软件工程课程 Lab1 起点的**前后端分离**实验仓库，在 Lab1 能力之上已增量扩展 **Lab2**（团队与团队任务等）。当前后端已覆盖：
 
-- 用户注册
-- 用户登录
-- JWT 登录状态维护
-- 个人任务的创建、查看、修改、删除
-- 基于当前登录用户的任务数据隔离
+- 用户注册、登录、JWT 登录状态维护
+- **个人任务**的创建、查看、修改、删除（用户间数据隔离）
+- **团队任务**相关 API 与「我的任务」聚合（详见 `docs/api.md`）；团队/成员管理部分路由仍为占位实现，见该文档 §6.5.1
 
 项目代码采用前后端分离结构，前端使用 Vue 3 + Vite，后端使用 Spring Boot 3 + Spring Security + JPA，数据库使用 MySQL 8。
 
@@ -165,15 +163,16 @@ mvn test
 
 ### 测试与依赖说明
 
-- **后端**：`mvn test` 包含单元测试与基于嵌入式 H2 的 `TaskSpecificationsIntegrationTest`（不依赖本机 MySQL）；任务列表的**关键字检索**与**默认排序**以后端实现及 `docs/api.md` 第 6.1 节为准。
+- **后端**：`mvn test` 包含单元测试与基于嵌入式 H2 的集成测试（如 `TaskSpecificationsIntegrationTest`、`TeamTaskRepositoryIntegrationTest` 等，不依赖本机 MySQL）；任务列表的**关键字检索**与**默认排序**以后端实现及 `docs/api.md` §6.1 为准。
 - **前端**：可定期执行 `npm audit`，若提示漏洞可尝试 `npm audit fix`（以不破坏构建为准）。
 
 ---
 
 ## 8. 文档入口
 
-- 接口文档：`docs/api.md`
+- 接口文档：`docs/api.md`（含 Lab1 个人任务与 Lab2 团队相关约定）
 - 数据库设计：`docs/database.md`
+- Lab2 开发方案：`docs/lab2_dev_plan.md`
 - 小组分工：`docs/team-role.md`
 - Git 协作规范：`docs/team-rule.md`
 - 前端说明：`frontend/README.md`
@@ -186,5 +185,5 @@ mvn test
 - 当前整合分支默认后端端口为 `8081`
 - 前端通过 `/api` 代理访问后端，无需在代码里写完整域名
 - 登录后前端会在本地存储 token，并在页面刷新后尝试恢复当前用户信息
-- 接口与字段约定以 `docs/api.md` 为准；库表设计以 `docs/database.md` 为准
+- 接口与字段约定以 `docs/api.md` 为准；库表设计以 `docs/database.md` 与 `backend/src/main/resources/schema.sql` 为准
 

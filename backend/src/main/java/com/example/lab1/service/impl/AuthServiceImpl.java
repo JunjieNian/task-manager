@@ -10,10 +10,12 @@ import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.UserRepository;
 import com.example.lab1.security.JwtUtil;
 import com.example.lab1.service.AuthService;
-import java.util.Optional;
+
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
 
 /**
  * 认证业务实现。

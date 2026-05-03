@@ -2,11 +2,13 @@ package com.example.lab1.security;
 
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.exception.BusinessException;
-import java.util.Map;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+
+import java.util.Map;
 
 /**
  * 基于 Spring SecurityContext 的当前用户 ID 提供者。

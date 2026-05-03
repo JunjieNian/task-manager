@@ -1,0 +1,500 @@
+<template>
+  <div class="team-space">
+    <div class="page-header">
+      <div>
+        <h2 class="page-header__title">团队空间</h2>
+        <p class="page-header__hint">{{ currentTeam?.name || '正在加载团队...' }}</p>
+      </div>
+      <div class="page-header__actions">
+        <el-button @click="router.push('/teams')">返回团队列表</el-button>
+        <el-button type="primary" @click="reloadAll" :loading="loading">刷新</el-button>
+      </div>
+    </div>
+
+    <el-row :gutter="20">
+      <el-col :span="8">
+        <el-card class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h3>团队成员</h3>
+              <p class="panel-subtitle">{{ members.length }} 位成员</p>
+            </div>
+            <el-button
+              v-if="currentUserRole === 'Owner'"
+              type="primary"
+              size="small"
+              @click="showAddMemberDialog"
+            >添加成员</el-button>
+          </div>
+
+          <el-table v-if="members.length" :data="members" border stripe size="small">
+            <el-table-column prop="username" label="用户名" />
+            <el-table-column label="角色" width="120">
+              <template #default="{ row }">
+                <el-tag :type="roleTagType(row.role)">{{ normalizeRole(row.role) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="200">
+              <template #default="{ row }">
+                <template v-if="currentUserRole === 'Owner' && row.userId !== currentUserId">
+                  <el-button type="primary" size="small" @click="openRoleDialog(row)">修改角色</el-button>
+                  <el-button type="danger" size="small" @click="confirmRemoveMember(row)">移除</el-button>
+                </template>
+                <span v-else-if="row.userId === currentUserId" class="self-tag">我</span>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div v-else class="empty-state">暂无成员</div>
+        </el-card>
+      </el-col>
+
+      <el-col :span="16">
+        <el-card class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h3>团队任务</h3>
+              <p class="panel-subtitle">{{ filteredTasks.length }} 个任务</p>
+            </div>
+            <el-button
+              v-if="['Admin', 'Owner'].includes(currentUserRole)"
+              type="primary"
+              size="small"
+              @click="openTaskDialog(null)"
+            >创建任务</el-button>
+          </div>
+
+          <!-- 筛选栏 -->
+          <div class="filter-bar">
+            <el-input
+              v-model="filters.keyword"
+              placeholder="搜索任务标题"
+              clearable
+              class="filter-keyword"
+              @clear="handleFilterChange"
+              @keyup.enter="handleFilterChange"
+            />
+            <el-select
+              v-model="filters.status"
+              placeholder="状态筛选"
+              clearable
+              @change="handleFilterChange"
+            >
+              <el-option
+                v-for="item in STATUS_OPTIONS"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+            <el-select
+              v-model="filters.priority"
+              placeholder="优先级筛选"
+              clearable
+              @change="handleFilterChange"
+            >
+              <el-option
+                v-for="item in PRIORITY_OPTIONS"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+            <el-button @click="handleFilterChange">搜索</el-button>
+          </div>
+
+          <el-table :data="filteredTasks" stripe border size="small">
+            <el-table-column prop="title" label="标题" />
+            <el-table-column label="状态" width="120">
+              <template #default="{ row }">
+                <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="优先级" width="120">
+              <template #default="{ row }">
+                <el-tag :type="priorityTagType(row.priority)">{{ priorityLabel(row.priority) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="负责人" width="140">
+              <template #default="{ row }">
+                {{ getAssigneeName(row) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="截止时间" width="140">
+              <template #default="{ row }">
+                {{ formatDueDate(row.dueAt) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="更新时间" width="140">
+              <template #default="{ row }">
+                {{ formatUpdatedAt(row.updatedAt) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="280">
+              <template #default="{ row }">
+                <el-button
+                  v-if="['Admin', 'Owner'].includes(currentUserRole)"
+                  type="primary"
+                  size="small"
+                  @click="openTaskDialog(row)"
+                >编辑</el-button>
+                <el-button
+                  v-if="['Admin', 'Owner'].includes(currentUserRole)"
+                  type="danger"
+                  size="small"
+                  @click="confirmDeleteTask(row)"
+                >删除</el-button>
+                <el-button
+                  v-if="canUpdateStatus(row) && row.status !== 'DONE'"
+                  type="success"
+                  size="small"
+                  @click="completeTask(row)"
+                >完成</el-button>
+                <el-button
+                  v-if="canUpdateStatus(row) && row.status === 'DONE'"
+                  size="small"
+                  @click="changeTaskStatus(row)"
+                >重新开始</el-button>
+                <el-button
+                  v-if="canUpdateStatus(row) && row.status === 'TODO'"
+                  size="small"
+                  @click="changeTaskStatus(row)"
+                >开始</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div v-if="tasks.length === 0" class="empty-state">暂无任务</div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <TeamTaskEditDialog
+      v-model:visible="taskDialogVisible"
+      :task="editingTask"
+      :team-id="teamId"
+      :members="members"
+      @task-updated="fetchTasks"
+    />
+
+    <MemberRoleDialog
+      v-model:visible="roleDialogVisible"
+      :member="editingMember"
+      :team-id="teamId"
+      @role-updated="fetchMembers"
+    />
+
+    <el-dialog
+      v-model="memberDialogVisible"
+      title="添加团队成员"
+      width="420px"
+      :close-on-click-modal="false"
+    >
+      <el-form
+        :model="memberForm"
+        ref="memberFormRef"
+        :rules="memberRules"
+        label-width="80px"
+      >
+        <el-form-item label="用户名" prop="username">
+          <el-input v-model="memberForm.username" placeholder="请输入用户名" />
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="memberDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitAddMember" :loading="memberLoading">添加</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted, computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useTeamStore } from '@/stores/team'
+import { useAuthStore } from '@/stores/auth'
+import { teamApi } from '@/api/team'
+import { teamTaskApi } from '@/api/teamTask'
+import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
+import MemberRoleDialog from '@/components/MemberRoleDialog.vue'
+import {
+  statusLabel,
+  statusTagType,
+  priorityLabel,
+  priorityTagType,
+  STATUS_OPTIONS,
+  PRIORITY_OPTIONS
+} from '@/constants/task'
+
+const route = useRoute()
+const router = useRouter()
+const teamStore = useTeamStore()
+const authStore = useAuthStore()
+const teamId = String(route.params.id || '')
+const currentUserId = computed(() => authStore.userInfo?.id)
+
+const currentTeam = ref(null)
+const members = ref([])
+const tasks = ref([])
+const currentUserRole = ref('Member')
+const loading = ref(false)
+
+const editingTask = ref(null)
+const taskDialogVisible = ref(false)
+const roleDialogVisible = ref(false)
+const editingMember = ref(null)
+const memberDialogVisible = ref(false)
+const memberLoading = ref(false)
+const memberFormRef = ref(null)
+const memberForm = reactive({ username: '' })
+
+const filters = reactive({
+  keyword: '',
+  status: '',
+  priority: ''
+})
+
+/** 后端返回 OWNER/ADMIN/MEMBER，前端统一用 Owner/Admin/Member */
+const normalizeRole = (role) => {
+  if (!role) return 'Member'
+  const map = { OWNER: 'Owner', ADMIN: 'Admin', MEMBER: 'Member' }
+  return map[role] || role
+}
+
+const roleTagType = (role) => {
+  const r = normalizeRole(role)
+  if (r === 'Owner') return 'danger'
+  if (r === 'Admin') return 'warning'
+  return 'success'
+}
+
+const loadTeam = async () => {
+  try {
+    const data = await teamStore.fetchTeamDetail(teamId)
+    currentTeam.value = data
+    currentUserRole.value = normalizeRole(data?.currentUserRole)
+  } catch (error) {
+    ElMessage.error('团队信息加载失败')
+  }
+}
+
+const fetchMembers = async () => {
+  try {
+    members.value = await teamStore.fetchMembers(teamId)
+  } catch (error) {
+    ElMessage.error('成员列表加载失败')
+  }
+}
+
+const fetchTasks = async () => {
+  try {
+    const res = await teamTaskApi.list(teamId)
+    tasks.value = res.data || []
+  } catch (error) {
+    ElMessage.error('任务列表加载失败')
+  }
+}
+
+const reloadAll = async () => {
+  loading.value = true
+  try {
+    await loadTeam()
+    await fetchMembers()
+    await fetchTasks()
+  } catch (error) {
+    ElMessage.error('数据加载失败，请刷新页面')
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(reloadAll)
+
+const showAddMemberDialog = () => {
+  memberForm.username = ''
+  memberDialogVisible.value = true
+}
+
+const submitAddMember = async () => {
+  try {
+    await memberFormRef.value.validate()
+    memberLoading.value = true
+    await teamStore.addMember(teamId, { username: memberForm.username })
+    ElMessage.success('成员添加成功')
+    memberDialogVisible.value = false
+    await fetchMembers()
+  } catch (error) {
+    ElMessage.error('添加成员失败')
+  } finally {
+    memberLoading.value = false
+  }
+}
+
+const openRoleDialog = (member) => {
+  if (member.userId === currentUserId.value) {
+    ElMessage.warning('不能修改自己的角色')
+    return
+  }
+  editingMember.value = member
+  roleDialogVisible.value = true
+}
+
+const completeTask = async (task) => {
+  try {
+    await teamTaskApi.patchStatus(teamId, task.id, { status: 'DONE' })
+    ElMessage.success('任务已完成')
+    await fetchTasks()
+  } catch {
+    ElMessage.error('操作失败')
+  }
+}
+
+const confirmRemoveMember = async (member) => {
+  try {
+    await ElMessageBox.confirm(
+      `确认将 ${member.username} 移出团队？`,
+      '移除成员',
+      { confirmButtonText: '确认移除', cancelButtonText: '取消', type: 'warning' }
+    )
+    await teamApi.removeMember(teamId, member.userId)
+    ElMessage.success('成员已移除')
+    await fetchMembers()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('移除失败')
+    }
+  }
+}
+
+const openTaskDialog = (task = null) => {
+  editingTask.value = task
+  taskDialogVisible.value = true
+}
+
+const confirmDeleteTask = async (task) => {
+  try {
+    await ElMessageBox.confirm('确认删除此任务？', '删除任务', {
+      confirmButtonText: '确认',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await teamTaskApi.remove(teamId, task.id)
+    ElMessage.success('任务已删除')
+    await fetchTasks()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
+const canUpdateStatus = (task) => {
+  if (['Admin', 'Owner'].includes(currentUserRole.value)) return true
+  return task.assigneeId === currentUserId.value
+}
+
+const changeTaskStatus = async (task) => {
+  try {
+    const nextStatus =
+      task.status === 'TODO'
+        ? 'IN_PROGRESS'
+        : task.status === 'IN_PROGRESS'
+        ? 'DONE'
+        : 'TODO'
+    await teamTaskApi.patchStatus(teamId, task.id, { status: nextStatus })
+    ElMessage.success('任务状态已更新')
+    await fetchTasks()
+  } catch (error) {
+    ElMessage.error('更新状态失败')
+  }
+}
+
+const getAssigneeName = (task) => {
+  if (task.assigneeName) return task.assigneeName
+  if (task.assignee?.username) return task.assignee.username
+  const member = members.value.find(m => m.userId === task.assigneeId)
+  return member?.username || '未分配'
+}
+
+const formatDueDate = (value) => value ? value.split(/[T ]/)[0] : '-'
+
+const formatUpdatedAt = (value) => value ? value.split(/[T ]/)[0] : '-'
+
+const filteredTasks = computed(() => {
+  return tasks.value.filter(task => {
+    if (filters.keyword && !task.title.toLowerCase().includes(filters.keyword.toLowerCase())) return false
+    if (filters.status && task.status !== filters.status) return false
+    if (filters.priority && task.priority !== filters.priority) return false
+    return true
+  })
+})
+
+const handleFilterChange = () => {
+  // 筛选条件变更，computed 会自动更新 filteredTasks
+}
+</script>
+
+<style scoped>
+.team-space {
+  min-height: 100vh;
+  padding: 24px;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.page-header__title {
+  margin: 0;
+}
+
+.page-header__hint {
+  margin-top: 8px;
+  color: #94a3b8;
+}
+
+.panel-card {
+  background: #111827;
+  border-color: #1f2937;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.panel-subtitle {
+  margin-top: 6px;
+  color: #94a3b8;
+}
+
+.empty-state {
+  padding: 24px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.filter-bar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #374151;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.filter-keyword {
+  width: 200px;
+}
+</style>
