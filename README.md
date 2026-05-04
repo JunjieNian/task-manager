@@ -1,4 +1,4 @@
-# Lab1 协作式任务管理系统
+# Lab 协作式任务管理系统
 
 ## 1. 项目简介
 
@@ -6,7 +6,7 @@
 
 - 用户注册、登录、JWT 登录状态维护
 - **个人任务**的创建、查看、修改、删除（用户间数据隔离）
-- **团队任务**相关 API 与「我的任务」聚合（详见 `docs/api.md`）；团队/成员管理部分路由仍为占位实现，见该文档 §6.5.1
+- **团队协作**：团队创建与成员管理（Owner/Admin/Member 三级权限）、团队任务 CRUD、「我的任务」跨团队聚合视图（详见 `docs/api.md`）
 
 项目代码采用前后端分离结构，前端使用 Vue 3 + Vite，后端使用 Spring Boot 3 + Spring Security + JPA，数据库使用 MySQL 8。
 
@@ -184,6 +184,6 @@ mvn test
 
 - 当前整合分支默认后端端口为 `8081`
 - 前端通过 `/api` 代理访问后端，无需在代码里写完整域名
-- 登录后前端会在本地存储 token，并在页面刷新后尝试恢复当前用户信息
+- 登录后 JWT 通过 HttpOnly Cookie 下发，前端使用 `withCredentials: true` 自动携带，刷新页面后通过 `/api/auth/me` 恢复登录状态
 - 接口与字段约定以 `docs/api.md` 为准；库表设计以 `docs/database.md` 与 `backend/src/main/resources/schema.sql` 为准
 
