@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { teamApi } from '@/api/team'
+import { activityApi } from '@/api/activity'
 
 function normalizeTeam(team = {}) {
   return {
@@ -18,6 +19,8 @@ export const useTeamStore = defineStore('team', {
     teams: [],
     currentTeam: null,
     members: [],
+    // Lab3 新增：当前团队活动日志
+    activities: [],
     loading: false,
     creating: false
   }),
@@ -91,6 +94,45 @@ export const useTeamStore = defineStore('team', {
         console.error('Failed to update member role:', error)
         throw error
       }
+    },
+
+    // ---- Lab3 新增 actions（占位，承接分支 feature/frontend-team-lifecycle 实现） ----
+
+    /** 成员主动离开团队 */
+    async leaveTeam(teamId) {
+      await teamApi.leave(teamId)
+      this.teams = this.teams.filter(t => t.id !== teamId)
+      if (this.currentTeam?.id === teamId) {
+        this.currentTeam = null
+        this.members = []
+        this.activities = []
+      }
+    },
+
+    /** Owner 转让所有权 */
+    async transferOwner(teamId, newOwnerUserId) {
+      await teamApi.transferOwner(teamId, { newOwnerUserId })
+      // 转让后角色变了，刷新当前团队详情
+      await this.fetchTeamDetail(teamId)
+      await this.fetchMembers(teamId)
+    },
+
+    /** Owner 解散团队 */
+    async dissolveTeam(teamId) {
+      await teamApi.dissolve(teamId)
+      this.teams = this.teams.filter(t => t.id !== teamId)
+      if (this.currentTeam?.id === teamId) {
+        this.currentTeam = null
+        this.members = []
+        this.activities = []
+      }
+    },
+
+    /** 拉取团队活动日志（成员可读） */
+    async fetchActivities(teamId, params = {}) {
+      const res = await activityApi.list(teamId, params)
+      this.activities = Array.isArray(res.data) ? res.data : []
+      return this.activities
     }
   }
 })

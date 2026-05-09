@@ -43,6 +43,15 @@
             <p class="task-description">{{ task.description || '暂无描述' }}</p>
           </div>
         </div>
+
+        <!-- Lab3 占位：任务依赖区，承接分支 feature/frontend-task-dependency 替换为 <TaskDependencyPanel /> -->
+        <div class="task-dependency-section task-dependency-section--placeholder">
+          <h3>任务依赖</h3>
+          <p class="task-dependency-placeholder">
+            <!-- TODO: Lab3 - 接入 TaskDependencyPanel scope="personal" :task-id="taskId" -->
+            待实现：展示前置任务、后继任务，DONE 阻塞提示
+          </p>
+        </div>
       </template>
 
       <el-empty v-else-if="!taskStore.loading" description="任务不存在" />
@@ -115,6 +124,27 @@ onMounted(async () => {
 
 .task-description-section {
   margin-top: var(--space-4);
+}
+
+.task-dependency-section {
+  margin-top: var(--space-4);
+}
+
+.task-dependency-section h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.task-dependency-section--placeholder .task-dependency-placeholder {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+  color: var(--text-muted);
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .task-description-section h3 {
