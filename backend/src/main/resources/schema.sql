@@ -96,3 +96,72 @@ CREATE TABLE IF NOT EXISTS team_tasks (
     INDEX idx_team_tasks_team_id    (team_id),
     INDEX idx_team_tasks_assignee_id (assignee_id)
 );
+
+-- =======================================================
+-- 以下为 Lab3 增量段（任务依赖 + 团队活动日志）
+-- 设计依据：docs/lab3_dev_plan.md §3 / §4.1
+-- =======================================================
+
+-- -------------------------------------------------------
+-- personal_task_dependencies 表（Lab3 新增）
+-- 个人任务之间的有向依赖：task_id 依赖 depends_on_task_id
+-- 与 tasks 表 ON DELETE CASCADE，删任务时自动清理依赖
+-- -------------------------------------------------------
+CREATE TABLE IF NOT EXISTS personal_task_dependencies (
+    id                  BIGINT   NOT NULL AUTO_INCREMENT,
+    task_id             BIGINT   NOT NULL,
+    depends_on_task_id  BIGINT   NOT NULL,
+    created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ptd_pair       UNIQUE (task_id, depends_on_task_id),
+    CONSTRAINT ck_ptd_no_self    CHECK (task_id <> depends_on_task_id),
+    CONSTRAINT fk_ptd_task       FOREIGN KEY (task_id)
+        REFERENCES tasks(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ptd_depends_on FOREIGN KEY (depends_on_task_id)
+        REFERENCES tasks(id) ON DELETE CASCADE,
+    INDEX idx_ptd_task    (task_id),
+    INDEX idx_ptd_depends (depends_on_task_id)
+);
+
+-- -------------------------------------------------------
+-- team_task_dependencies 表（Lab3 新增）
+-- 团队任务依赖：在同一 team_id 下，task_id 依赖 depends_on_task_id
+-- 跨团队依赖在 Service 层用 team_id 校验拒绝
+-- -------------------------------------------------------
+CREATE TABLE IF NOT EXISTS team_task_dependencies (
+    id                  BIGINT   NOT NULL AUTO_INCREMENT,
+    team_id             BIGINT   NOT NULL,
+    task_id             BIGINT   NOT NULL,
+    depends_on_task_id  BIGINT   NOT NULL,
+    created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ttd_triplet    UNIQUE (team_id, task_id, depends_on_task_id),
+    CONSTRAINT ck_ttd_no_self    CHECK (task_id <> depends_on_task_id),
+    CONSTRAINT fk_ttd_team       FOREIGN KEY (team_id)
+        REFERENCES teams(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ttd_task       FOREIGN KEY (task_id)
+        REFERENCES team_tasks(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ttd_depends_on FOREIGN KEY (depends_on_task_id)
+        REFERENCES team_tasks(id) ON DELETE CASCADE,
+    INDEX idx_ttd_team_task (team_id, task_id)
+);
+
+-- -------------------------------------------------------
+-- team_activities 表（Lab3 新增）
+-- 团队级写操作审计日志，按 team_id + created_at DESC 索引
+-- 解散团队时随团队一并 ON DELETE CASCADE
+-- -------------------------------------------------------
+CREATE TABLE IF NOT EXISTS team_activities (
+    id           BIGINT      NOT NULL AUTO_INCREMENT,
+    team_id      BIGINT      NOT NULL,
+    actor_id     BIGINT      NOT NULL,
+    action       VARCHAR(64) NOT NULL,
+    target_type  VARCHAR(32) NOT NULL,
+    target_id    BIGINT,
+    payload_json TEXT,
+    created_at   DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT fk_ta_team FOREIGN KEY (team_id)
+        REFERENCES teams(id) ON DELETE CASCADE,
+    INDEX idx_ta_team_created (team_id, created_at)
+);

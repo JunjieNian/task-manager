@@ -1131,3 +1131,87 @@ HTTP 状态码与 `BusinessExceptionHttpStatusMapper` 一致（如 `60301`/`6030
 | TeamTask | PUT | /api/teams/{teamId}/tasks/{taskId} | 完整更新团队任务（Admin/Owner） |
 | TeamTask | PATCH | /api/teams/{teamId}/tasks/{taskId}/status | 仅更新状态（任务负责人 Member） |
 | TeamTask | DELETE | /api/teams/{teamId}/tasks/{taskId} | 删除团队任务（Admin/Owner） |
+| Lab3-Dep | GET | /api/tasks/{taskId}/dependencies | 个人任务前置依赖列表（任务所有者） |
+| Lab3-Dep | POST | /api/tasks/{taskId}/dependencies | 添加个人任务依赖（任务所有者） |
+| Lab3-Dep | DELETE | /api/tasks/{taskId}/dependencies/{dependsOnTaskId} | 删除个人任务依赖（任务所有者） |
+| Lab3-Dep | GET | /api/teams/{teamId}/tasks/{taskId}/dependencies | 团队任务前置依赖列表（成员） |
+| Lab3-Dep | POST | /api/teams/{teamId}/tasks/{taskId}/dependencies | 添加团队任务依赖（Admin/Owner） |
+| Lab3-Dep | DELETE | /api/teams/{teamId}/tasks/{taskId}/dependencies/{dependsOnTaskId} | 删除团队任务依赖（Admin/Owner） |
+| Lab3-Lifecycle | POST | /api/teams/{teamId}/leave | 主动离开团队（Member/Admin） |
+| Lab3-Lifecycle | POST | /api/teams/{teamId}/transfer-owner | 转让所有权（Owner） |
+| Lab3-Lifecycle | DELETE | /api/teams/{teamId} | 解散团队（Owner） |
+| Lab3-Activity | GET | /api/teams/{teamId}/activities | 团队活动日志（成员，分页） |
+
+---
+
+## Lab3 接口增量
+
+> 设计依据：`docs/lab3_dev_plan.md` §3 / §5。
+
+### Lab3 错误码（追加）
+
+| 业务码 | HTTP | 名称 | 触发条件 |
+|---|---|---|---|
+| 60305 | 409 | `BLOCKED_BY_DEPENDENCY` | 试图把任务设为 DONE，但仍有未完成的前置任务 |
+| 60306 | 400 | `DEPENDENCY_CYCLE` | 添加依赖将导致环 |
+| 60307 | 400 | `DEPENDENCY_NOT_SAME_SCOPE` | 个人/团队跨类型依赖、团队任务跨团队依赖 |
+| 60308 | 403 | `OWNER_CANNOT_LEAVE` | Owner 直接调用 leave 接口 |
+| 60309 | 400 | `TRANSFER_TARGET_NOT_ADMIN` | 转让 Owner 时目标不是该团队 Admin |
+| 60404 | 404 | `DEPENDENCY_NOT_FOUND` | 删除不存在的依赖关系 |
+
+### 任务依赖
+
+```
+GET    /api/tasks/{taskId}/dependencies                     [Owner of personal task]
+POST   /api/tasks/{taskId}/dependencies                     [Owner of personal task]    body: { dependsOnTaskId }
+DELETE /api/tasks/{taskId}/dependencies/{dependsOnTaskId}   [Owner of personal task]
+
+GET    /api/teams/{teamId}/tasks/{taskId}/dependencies                     [Member]
+POST   /api/teams/{teamId}/tasks/{taskId}/dependencies                     [Admin/Owner]  body: { dependsOnTaskId }
+DELETE /api/teams/{teamId}/tasks/{taskId}/dependencies/{dependsOnTaskId}   [Admin/Owner]
+```
+
+请求体（共用）：
+
+```json
+{ "dependsOnTaskId": 12 }
+```
+
+响应（添加成功）：
+
+```json
+{ "code": 0, "message": "依赖添加成功", "data": { "id": 33 } }
+```
+
+环检测、跨作用域校验在 Service 层完成，详见 `docs/lab3_dev_plan.md` §3.1。
+
+### 团队生命周期
+
+```
+POST   /api/teams/{teamId}/leave                  [Member/Admin]
+POST   /api/teams/{teamId}/transfer-owner         [Owner]   body: { newOwnerUserId }
+DELETE /api/teams/{teamId}                        [Owner]
+```
+
+`leave` 副作用：将该用户在该团队的全部 `team_tasks.assignee_id` 置 NULL；
+`transfer-owner` 副作用：原 Owner → ADMIN，目标 Admin → OWNER（同一事务内）；
+`DELETE /api/teams/{teamId}` 副作用：物理删除，依赖外键 `ON DELETE CASCADE` 清理 members / tasks / dependencies / activities。
+
+### 团队活动日志
+
+```
+GET /api/teams/{teamId}/activities  [Member]    query: limit (≤200, 默认 50), offset (默认 0)
+```
+
+返回数组按 `created_at DESC` 排序。
+
+### 受影响的旧接口（行为变更，路径不变）
+
+| 路径 | 变更内容 |
+|---|---|
+| `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 当目标 = DONE 时校验前置完成（60305） |
+| `PUT   /api/teams/{teamId}/tasks/{taskId}` | 当目标 status = DONE 时同样校验 |
+| `DELETE /api/teams/{teamId}/tasks/{taskId}` | 级联清理依赖 + 写活动日志 |
+| `DELETE /api/teams/{teamId}/members/{userId}` | 自动 unassign 该用户的任务 + 写活动日志 |
+| `PUT    /api/tasks/{id}` | DONE 时校验前置（个人任务） |
+| `DELETE /api/tasks/{id}` | 级联清理个人任务依赖 |

@@ -33,5 +33,22 @@ public final class ErrorCode {
     /** 指派的负责人不是该团队成员 */
     public static final int ASSIGNEE_NOT_TEAM_MEMBER = 60403;
 
+    // ------------------------------------------------------------------
+    // Lab3 错误码（追加，不动 Lab1/Lab2 既有码）
+    // 设计依据：docs/lab3_dev_plan.md §4.2
+    // ------------------------------------------------------------------
+    /** 目标状态为 DONE，但仍有未完成的前置任务 */
+    public static final int BLOCKED_BY_DEPENDENCY     = 60305;
+    /** 添加依赖将导致环 */
+    public static final int DEPENDENCY_CYCLE          = 60306;
+    /** 依赖不在同一作用域（个人/团队不能跨类型，团队任务不能跨团队） */
+    public static final int DEPENDENCY_NOT_SAME_SCOPE = 60307;
+    /** Owner 不能直接调用 leave，需先转让所有权或解散团队 */
+    public static final int OWNER_CANNOT_LEAVE        = 60308;
+    /** 转让 Owner 时目标用户必须是该团队 Admin */
+    public static final int TRANSFER_TARGET_NOT_ADMIN = 60309;
+    /** 依赖关系不存在（删除不存在的依赖） */
+    public static final int DEPENDENCY_NOT_FOUND      = 60404;
+
     private ErrorCode() {}
 }

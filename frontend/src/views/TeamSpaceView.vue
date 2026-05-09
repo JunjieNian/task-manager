@@ -169,6 +169,18 @@
       </el-col>
     </el-row>
 
+    <!--
+      Lab3 占位：团队空间扩展区
+      由 feature/frontend-team-lifecycle / feature/frontend-task-dependency 替换为：
+        - 工具栏：离开团队 / 转让所有权 / 解散团队（按角色显隐）
+        - 任务详情侧栏的依赖面板（<TaskDependencyPanel scope="team" />）
+        - 活动日志 Tab（<TeamActivityList />）
+    -->
+    <div class="lab3-placeholder">
+      <!-- TODO: Lab3 - 团队生命周期工具栏 + 活动日志 Tab + 任务依赖面板嵌入 -->
+      Lab3 待实现：团队生命周期操作（离开 / 转让 / 解散）、活动日志、任务依赖面板
+    </div>
+
     <TeamTaskEditDialog
       v-model:visible="taskDialogVisible"
       :task="editingTask"
@@ -442,6 +454,17 @@ const handleFilterChange = () => {
   padding: 24px;
   background: #0f172a;
   color: #e2e8f0;
+}
+
+/* Lab3 占位区样式（承接分支替换后可删除） */
+.lab3-placeholder {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px dashed #475569;
+  border-radius: 6px;
+  color: #94a3b8;
+  font-size: 13px;
+  background: rgba(148, 163, 184, 0.06);
 }
 
 .page-header {

@@ -10,5 +10,10 @@ export const teamApi = {
   updateMemberRole: (teamId, userId, data) =>
     request.put(`/teams/${teamId}/members/${userId}/role`, data),
   removeMember: (teamId, userId) =>
-    request.delete(`/teams/${teamId}/members/${userId}`)
+    request.delete(`/teams/${teamId}/members/${userId}`),
+
+  // ---- Lab3 新增：团队生命周期 ----
+  leave: (teamId)                   => request.post(`/teams/${teamId}/leave`),
+  transferOwner: (teamId, data)     => request.post(`/teams/${teamId}/transfer-owner`, data),
+  dissolve: (teamId)                => request.delete(`/teams/${teamId}`)
 }
