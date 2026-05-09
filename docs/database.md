@@ -471,3 +471,62 @@ Lab2 在此基础上增量增加 `teams`、`team_members`、`team_tasks` 等表�
 - `INDEX idx_team_tasks_assignee_id (assignee_id)`：按负责人聚合（如「我的任务」查询）。
 - 外键：`team_id` 随团队删除级联；`creator_id` 受限删除；`assignee_id` 删除用户时置空（`ON DELETE SET NULL`）。
 
+---
+
+## 14. Lab3 增量表
+
+> 设计依据：`docs/lab3_dev_plan.md` §3 / §4.1。
+
+### 14.1 `personal_task_dependencies`
+
+| 字段名 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| id | BIGINT | 主键，自增 | 依赖边主键 |
+| task_id | BIGINT | 非空，外键 → `tasks.id` `ON DELETE CASCADE` | 后继任务（依赖方） |
+| depends_on_task_id | BIGINT | 非空，外键 → `tasks.id` `ON DELETE CASCADE` | 前置任务（被依赖方） |
+| created_at | DATETIME | 非空 | 创建时间 |
+
+约束 / 索引：
+- `UNIQUE (task_id, depends_on_task_id)`：同一对依赖只允许存在一条；
+- `CHECK (task_id <> depends_on_task_id)`：禁止自依赖；
+- `INDEX idx_ptd_task` / `idx_ptd_depends`：双向遍历前置 / 后继。
+
+### 14.2 `team_task_dependencies`
+
+| 字段名 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| id | BIGINT | 主键，自增 | 依赖边主键 |
+| team_id | BIGINT | 非空，外键 → `teams.id` `ON DELETE CASCADE` | 所属团队 |
+| task_id | BIGINT | 非空，外键 → `team_tasks.id` `ON DELETE CASCADE` | 后继任务 |
+| depends_on_task_id | BIGINT | 非空，外键 → `team_tasks.id` `ON DELETE CASCADE` | 前置任务 |
+| created_at | DATETIME | 非空 | 创建时间 |
+
+约束 / 索引：
+- `UNIQUE (team_id, task_id, depends_on_task_id)`；
+- `CHECK (task_id <> depends_on_task_id)`；
+- `INDEX idx_ttd_team_task (team_id, task_id)`：按团队列依赖；
+- 跨团队依赖在 Service 层用 `team_id` 校验拒绝（错误码 `DEPENDENCY_NOT_SAME_SCOPE`）。
+
+### 14.3 `team_activities`
+
+| 字段名 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| id | BIGINT | 主键，自增 | 日志主键 |
+| team_id | BIGINT | 非空，外键 → `teams.id` `ON DELETE CASCADE` | 所属团队 |
+| actor_id | BIGINT | 非空 | 操作发起人 user_id |
+| action | VARCHAR(64) | 非空 | 动作语义 key（`TASK_CREATED` / `OWNER_TRANSFERRED` 等） |
+| target_type | VARCHAR(32) | 非空 | 目标对象类型（`TEAM_TASK` / `TEAM_MEMBER` / ...） |
+| target_id | BIGINT | 可空 | 目标 ID（如解散团队等无单一目标场景为 NULL） |
+| payload_json | TEXT | 可空 | 附加结构化负载，JSON 字符串 |
+| created_at | DATETIME | 非空 | 创建时间 |
+
+索引：`idx_ta_team_created (team_id, created_at)`，按团队拉取活动按时间倒序。
+
+### 14.4 删除任务时的依赖清理
+
+DB 层：所有依赖外键均 `ON DELETE CASCADE`，足以兜底。
+Service 层（防御性双保险）：删除任务前显式调用
+`*TaskDependencyService.removeAllRelations(...)`，目的是：
+1. 写活动日志（"任务 X 被删除，已解除 N 条依赖"）；
+2. 给前端返回 `DependencyImpactVO` 受影响计数。
+
