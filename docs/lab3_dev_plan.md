@@ -350,6 +350,71 @@ frontend/src/
 - 解散 / 离开成功后路由跳回 `/teams`
 - 任务列表 `assigneeId == null` 显示"未分配"徽标
 
+### 9.5 交付澄清与领地划分（init 阶段补充）
+
+> 本节是 `feature/lab3-init` 完成后做交付审查时补的澄清；目的是让四个并行分支
+> **不撞车、不踩边界**。所有承接分支拉取 init 后**先读本节**再开干。
+
+#### 9.5.1 共修文件的"领地划分"
+
+下列文件会被 2 个分支同时关注，硬性约定**只准一方动**，避免 merge 冲突：
+
+| 文件 | 谁能改 | 谁不许改 | 为什么 |
+|---|---|---|---|
+| `service/impl/TaskServiceImpl.java` | `feature/backend-task-dependency` | `feature/backend-team-lifecycle` | 注入 `PersonalTaskDependencyService`、改 `deleteTask` / `updateTask` |
+| `service/impl/TeamTaskServiceImpl.java` | `feature/backend-task-dependency` | `feature/backend-team-lifecycle` | 注入 `TeamTaskDependencyService` + `ActivityLogService`，改 3 个方法 |
+| `service/impl/TeamServiceImpl.java` | `feature/backend-team-lifecycle` | `feature/backend-task-dependency` | 处理 `removeMember`（见 §9.5.2） |
+| `controller/TeamController.java` | `feature/backend-team-lifecycle` | `feature/backend-task-dependency` | `DELETE /members/{userId}` 路由内部改委托（见 §9.5.2） |
+| `views/TeamSpaceView.vue` | **两个前端分支都要改，按区域划分**：<br>`feature/frontend-task-dependency` 改任务详情侧栏（嵌入 `<TaskDependencyPanel scope="team" />`）<br>`feature/frontend-team-lifecycle` 替换 `.lab3-placeholder` div（工具栏 + 活动 Tab + 未分配徽标） | — | 两块区域物理分离，建议合 `develop` 时按"先合 dependency 再合 lifecycle"顺序减少冲突 |
+
+#### 9.5.2 澄清 1 — `removeMember` 的统一承载
+
+**现状**：init 阶段 `TeamServiceImpl.removeMember` 与 `TeamLifecycleService.removeMember` **同时存在**。Lab2 的 `DELETE /api/teams/{teamId}/members/{userId}` 路由仍然由 `TeamController` 调 `TeamServiceImpl.removeMember`。
+
+**Lab3 唯一约定**：
+- `feature/backend-team-lifecycle` 把所有"移除成员的副作用"（unassign 任务 + 写活动日志 + 删 `team_members` 行）**只在** `TeamLifecycleServiceImpl.removeMember` 实现一次；
+- 同分支顺手把 `TeamController.removeMember` 路由内部改成 `teamLifecycleService.removeMember(...)`；
+- 删除（或留空）`TeamServiceImpl.removeMember` 旧实现，使其只剩简单委托或彻底移除。
+- 这样 leave / 移除两条入口共用同一段事务代码，避免两份独立实现走偏。
+
+#### 9.5.3 澄清 2 — Service 间注入由承接分支自行追加
+
+`TaskServiceImpl` / `TeamTaskServiceImpl` 当前**没有**注入 `*TaskDependencyService` / `ActivityLogService`。承接分支需要：
+1. 在构造器参数加上对应 Service；
+2. 字段加 `private final`；
+3. 在 `deleteTask` / `updateTask` / `patchStatus` 三个方法插入调用点。
+
+整个改动**只在 `feature/backend-task-dependency`**。`feature/backend-team-lifecycle` **不要碰**这两个文件。
+
+#### 9.5.4 澄清 3 — 前端 store actions 已实现，不是占位
+
+`stores/dependency.js` 与 `stores/team.js` 中 Lab3 新增的 actions（`leaveTeam` / `transferOwner` / `dissolveTeam` / `fetchActivities` / `addPersonal` / `addTeam` 等）在 init 阶段**已直接实现**（最薄封装：调 API + 更新 state），承接前端分支可以直接调用。两个前端分支只需要：
+- 把 view 里的 `<!-- TODO: Lab3 -->` 占位 div 替换为真实组件；
+- 把 component 占位（3 个 `.vue`）填出交互细节；
+- 如发现 store action 不够用再扩展。
+
+#### 9.5.5 澄清 4 — `schema.sql` 与 JPA 自动建表的精度差异
+
+`spring.jpa.hibernate.ddl-auto=update` 自动建表时，`@CreationTimestamp` 标注的列会落成 `datetime(6)`（微秒），而 `schema.sql` 写的是 `DATETIME`（秒）。两者**不冲突，不需要改**——但承接分支若手动跑了 `schema.sql` 再起 Spring Boot，会看到 Hibernate 多打一次 `ALTER TABLE` 日志，**属于正常**。
+
+> **推荐做法**：开发期靠 `ddl-auto=update` 自动建表，`schema.sql` 仅作文档与 SQL 评审用。
+
+#### 9.5.6 各分支拉取后的"自检 3 步"
+
+```bash
+# 1) 编译应当 0 error
+cd backend && mvn -DskipTests test-compile
+
+# 2) 找到自己分支要碰的所有 TODO 锚点（精确到行）
+grep -rn "TODO: Lab3 - feature/<your-branch-name>" backend/src/main/java
+grep -rn "TODO: Lab3"                                  frontend/src
+
+# 3) 找到自己负责的测试空壳，准备写用例
+grep -rl "@Disabled.*Lab3 - feature/<your-branch-name>" backend/src/test
+```
+
+完成开发后，去掉对应 `@Disabled` 注解 + 落实 Javadoc 列出的所有用例。
+
 ---
 
 ## 10. 质量与防御性 Checklist（沿用 Lab2，重点项）
