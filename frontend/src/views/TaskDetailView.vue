@@ -44,13 +44,14 @@
           </div>
         </div>
 
-        <!-- Lab3 占位：任务依赖区，承接分支 feature/frontend-task-dependency 替换为 <TaskDependencyPanel /> -->
-        <div class="task-dependency-section task-dependency-section--placeholder">
+        <!-- Lab3：任务依赖区 -->
+        <div class="task-dependency-section">
           <h3>任务依赖</h3>
-          <p class="task-dependency-placeholder">
-            <!-- TODO: Lab3 - 接入 TaskDependencyPanel scope="personal" :task-id="taskId" -->
-            待实现：展示前置任务、后继任务，DONE 阻塞提示
-          </p>
+          <TaskDependencyPanel
+            scope="personal"
+            :task-id="taskId"
+            :editable="true"
+          />
         </div>
       </template>
 
@@ -67,6 +68,7 @@ import { useTaskStore } from '@/stores/task'
 import { formatDateTime } from '@/utils/date'
 import { shouldShowNetworkError } from '@/utils/requestError'
 import { statusLabel, statusTagType, priorityLabel, priorityTagType } from '@/constants/task'
+import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -135,16 +137,6 @@ onMounted(async () => {
   font-size: 15px;
   font-weight: 600;
   color: var(--text-muted);
-}
-
-.task-dependency-section--placeholder .task-dependency-placeholder {
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-card);
-  color: var(--text-muted);
-  font-size: 13px;
-  background: rgba(255, 255, 255, 0.03);
 }
 
 .task-description-section h3 {
