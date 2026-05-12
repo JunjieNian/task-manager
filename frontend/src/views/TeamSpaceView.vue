@@ -112,6 +112,13 @@
             <el-table-column label="状态" width="120">
               <template #default="{ row }">
                 <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+                <el-tag
+                  v-if="isTeamDependencyBlocked(row)"
+                  class="dependency-blocked-tag"
+                  type="warning"
+                  size="small"
+                  effect="plain"
+                >前置未完成</el-tag>
               </template>
             </el-table-column>
             <el-table-column label="优先级" width="120">
@@ -207,6 +214,7 @@
             :team-id="teamId"
             :task-id="selectedTask.id"
             :editable="['Admin', 'Owner'].includes(currentUserRole)"
+            @changed="handleDependencyChanged"
           />
         </div>
       </template>
@@ -269,6 +277,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTeamStore } from '@/stores/team'
 import { useAuthStore } from '@/stores/auth'
+import { useDependencyStore } from '@/stores/dependency'
 import { teamApi } from '@/api/team'
 import { teamTaskApi } from '@/api/teamTask'
 import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
@@ -288,6 +297,7 @@ const route = useRoute()
 const router = useRouter()
 const teamStore = useTeamStore()
 const authStore = useAuthStore()
+const dependencyStore = useDependencyStore()
 const teamId = String(route.params.id || '')
 const currentUserId = computed(() => authStore.userInfo?.id)
 
@@ -350,9 +360,21 @@ const fetchTasks = async () => {
   try {
     const res = await teamTaskApi.list(teamId)
     tasks.value = res.data || []
+    await loadTeamDependencyBadges()
   } catch (error) {
     ElMessage.error('任务列表加载失败')
   }
+}
+
+/** 为团队任务列表拉取依赖摘要，显示受阻状态 */
+const loadTeamDependencyBadges = async () => {
+  await Promise.all(tasks.value.map(async (task) => {
+    try {
+      await dependencyStore.fetchTeam(teamId, task.id)
+    } catch {
+      // 单个任务依赖加载失败不阻塞团队任务列表展示
+    }
+  }))
 }
 
 const reloadAll = async () => {
@@ -403,6 +425,10 @@ const openRoleDialog = (member) => {
 const openTaskDetail = (task) => {
   selectedTask.value = task
   taskDetailVisible.value = true
+}
+
+const handleDependencyChanged = async () => {
+  await fetchTasks()
 }
 
 const completeTask = async (task) => {
@@ -460,6 +486,12 @@ const confirmDeleteTask = async (task) => {
 const canUpdateStatus = (task) => {
   if (['Admin', 'Owner'].includes(currentUserRole.value)) return true
   return task.assigneeId === currentUserId.value
+}
+
+const isTeamDependencyBlocked = (task) => {
+  if (task.status === 'DONE') return false
+  const deps = dependencyStore.team[`${teamId}:${task.id}`] || []
+  return deps.some(dep => dep.dependsOnStatus !== 'DONE')
 }
 
 const changeTaskStatus = async (task) => {
@@ -587,5 +619,9 @@ const handleFilterChange = () => {
 
 .filter-keyword {
   width: 200px;
+}
+
+.dependency-blocked-tag {
+  margin-left: 6px;
 }
 </style>
