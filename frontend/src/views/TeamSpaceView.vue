@@ -104,7 +104,11 @@
           </div>
 
           <el-table :data="filteredTasks" stripe border size="small">
-            <el-table-column prop="title" label="标题" />
+            <el-table-column prop="title" label="标题">
+              <template #default="{ row }">
+                <el-button type="primary" link @click="openTaskDetail(row)">{{ row.title }}</el-button>
+              </template>
+            </el-table-column>
             <el-table-column label="状态" width="120">
               <template #default="{ row }">
                 <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
@@ -169,16 +173,54 @@
       </el-col>
     </el-row>
 
+    <!-- Lab3：任务详情侧栏（含依赖面板） -->
+    <el-drawer
+      v-model="taskDetailVisible"
+      :title="selectedTask?.title || '任务详情'"
+      size="440px"
+      direction="rtl"
+    >
+      <template v-if="selectedTask">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="状态">
+            <el-tag :type="statusTagType(selectedTask.status)" size="small">
+              {{ statusLabel(selectedTask.status) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="优先级">
+            <el-tag :type="priorityTagType(selectedTask.priority)" size="small">
+              {{ priorityLabel(selectedTask.priority) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="负责人">
+            {{ getAssigneeName(selectedTask) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="截止时间">
+            {{ formatDueDate(selectedTask.dueAt) }}
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <div class="drawer-dep-section">
+          <h4 class="drawer-dep-title">任务依赖</h4>
+          <TaskDependencyPanel
+            scope="team"
+            :team-id="teamId"
+            :task-id="selectedTask.id"
+            :editable="['Admin', 'Owner'].includes(currentUserRole)"
+          />
+        </div>
+      </template>
+    </el-drawer>
+
     <!--
       Lab3 占位：团队空间扩展区
-      由 feature/frontend-team-lifecycle / feature/frontend-task-dependency 替换为：
+      由 feature/frontend-team-lifecycle 替换为：
         - 工具栏：离开团队 / 转让所有权 / 解散团队（按角色显隐）
-        - 任务详情侧栏的依赖面板（<TaskDependencyPanel scope="team" />）
         - 活动日志 Tab（<TeamActivityList />）
     -->
     <div class="lab3-placeholder">
-      <!-- TODO: Lab3 - 团队生命周期工具栏 + 活动日志 Tab + 任务依赖面板嵌入 -->
-      Lab3 待实现：团队生命周期操作（离开 / 转让 / 解散）、活动日志、任务依赖面板
+      <!-- TODO: Lab3 - 团队生命周期工具栏 + 活动日志 Tab -->
+      Lab3 待实现：团队生命周期操作（离开 / 转让 / 解散）、活动日志
     </div>
 
     <TeamTaskEditDialog
@@ -231,6 +273,8 @@ import { teamApi } from '@/api/team'
 import { teamTaskApi } from '@/api/teamTask'
 import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
 import MemberRoleDialog from '@/components/MemberRoleDialog.vue'
+import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
+import { shouldShowNetworkError } from '@/utils/requestError'
 import {
   statusLabel,
   statusTagType,
@@ -259,6 +303,8 @@ const roleDialogVisible = ref(false)
 const editingMember = ref(null)
 const memberDialogVisible = ref(false)
 const memberLoading = ref(false)
+const selectedTask = ref(null)
+const taskDetailVisible = ref(false)
 const memberFormRef = ref(null)
 const memberForm = reactive({ username: '' })
 
@@ -353,13 +399,22 @@ const openRoleDialog = (member) => {
   roleDialogVisible.value = true
 }
 
+/** 打开任务详情侧栏（展示依赖面板） */
+const openTaskDetail = (task) => {
+  selectedTask.value = task
+  taskDetailVisible.value = true
+}
+
 const completeTask = async (task) => {
   try {
     await teamTaskApi.patchStatus(teamId, task.id, { status: 'DONE' })
     ElMessage.success('任务已完成')
     await fetchTasks()
-  } catch {
-    ElMessage.error('操作失败')
+  } catch (err) {
+    if (shouldShowNetworkError(err)) {
+      ElMessage.error('操作失败')
+    }
+    // 60305（前置任务未完成）等业务错误已由请求拦截器显示
   }
 }
 
@@ -418,8 +473,10 @@ const changeTaskStatus = async (task) => {
     await teamTaskApi.patchStatus(teamId, task.id, { status: nextStatus })
     ElMessage.success('任务状态已更新')
     await fetchTasks()
-  } catch (error) {
-    ElMessage.error('更新状态失败')
+  } catch (err) {
+    if (shouldShowNetworkError(err)) {
+      ElMessage.error('更新状态失败')
+    }
   }
 }
 
@@ -454,6 +511,17 @@ const handleFilterChange = () => {
   padding: 24px;
   background: #0f172a;
   color: #e2e8f0;
+}
+
+.drawer-dep-section {
+  margin-top: 20px;
+}
+
+.drawer-dep-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #cbd5e1;
 }
 
 /* Lab3 占位区样式（承接分支替换后可删除） */
