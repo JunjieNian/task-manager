@@ -1,47 +1,158 @@
-<!--
-  转让所有权对话框（Lab3 占位组件）。
-  承接分支 feature/frontend-team-lifecycle 负责落地：
-    - 候选人下拉只能选当前团队 Admin
-    - 二次确认（再次输入团队名匹配后才允许提交）
-    - 调 useTeamStore().transferOwner(teamId, newOwnerUserId)
-    - 错误码 60309 提示「目标必须是 Admin」
-
-  当前阶段仅占位，确保 v-model:visible / @done 事件契约预留好。
--->
 <template>
   <el-dialog
     :model-value="visible"
     title="转让所有权"
-    width="420px"
+    width="460px"
+    :close-on-click-modal="false"
     @update:model-value="$emit('update:visible', $event)"
   >
-    <p class="placeholder">
-      <!-- TODO: Lab3 - feature/frontend-team-lifecycle -->
-      转让所有权对话框待实现 (teamId = {{ teamId }})
-    </p>
+    <div class="transfer-owner__body">
+      <p class="transfer-owner__hint">
+        转让后，您将降为 <el-tag size="small" type="warning">Admin</el-tag>，
+        目标成员将升为 <el-tag size="small" type="danger">Owner</el-tag>。此操作不可撤销。
+      </p>
+
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
+        <el-form-item label="选择新 Owner" prop="newOwnerUserId">
+          <el-select
+            v-model="form.newOwnerUserId"
+            placeholder="请选择当前团队的 Admin"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="admin in adminMembers"
+              :key="admin.userId"
+              :label="admin.username"
+              :value="admin.userId"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="确认团队名称" prop="confirmName">
+          <el-input
+            v-model="form.confirmName"
+            placeholder="请输入团队名称以确认转让"
+          />
+        </el-form-item>
+      </el-form>
+    </div>
+
     <template #footer>
-      <el-button @click="$emit('update:visible', false)">取消</el-button>
-      <el-button type="primary" disabled>确认转让</el-button>
+      <el-button @click="handleClose">取消</el-button>
+      <el-button
+        type="danger"
+        :loading="loading"
+        :disabled="!canSubmit"
+        @click="handleSubmit"
+      >确认转让</el-button>
     </template>
   </el-dialog>
 </template>
 
 <script setup>
-import { defineProps, defineEmits } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useTeamStore } from '@/stores/team'
+import { shouldShowNetworkError } from '@/utils/requestError'
 
-defineProps({
+const props = defineProps({
   visible: { type: Boolean, default: false },
   teamId: { type: [Number, String], required: true },
-  /** 当前团队成员列表，外部传入；组件内只过滤出 Admin 作候选 */
-  members: { type: Array, default: () => [] }
+  members: { type: Array, default: () => [] },
+  teamName: { type: String, default: '' }
 })
 
-defineEmits(['update:visible', 'done'])
+const emit = defineEmits(['update:visible', 'done'])
+
+const teamStore = useTeamStore()
+const formRef = ref(null)
+const loading = ref(false)
+
+const form = reactive({
+  newOwnerUserId: '',
+  confirmName: ''
+})
+
+const rules = {
+  newOwnerUserId: [
+    { required: true, message: '请选择新 Owner', trigger: 'change' }
+  ],
+  confirmName: [
+    { required: true, message: '请输入团队名称以确认', trigger: 'blur' }
+  ]
+}
+
+const adminMembers = computed(() => {
+  return props.members.filter(m => {
+    const role = (m.role || '').toUpperCase()
+    return role === 'ADMIN'
+  })
+})
+
+const canSubmit = computed(() => {
+  return form.newOwnerUserId && form.confirmName === props.teamName
+})
+
+watch(() => props.visible, (val) => {
+  if (val) {
+    form.newOwnerUserId = ''
+    form.confirmName = ''
+  }
+})
+
+const handleSubmit = async () => {
+  try {
+    await formRef.value.validate()
+  } catch {
+    return
+  }
+
+  if (form.confirmName !== props.teamName) {
+    ElMessage.warning('团队名称不匹配，请重新输入')
+    return
+  }
+
+  try {
+    loading.value = true
+    await teamStore.transferOwner(props.teamId, form.newOwnerUserId)
+    ElMessage.success('所有权已转让')
+    emit('done')
+    handleClose()
+  } catch (error) {
+    if (error?.code === 60309) {
+      ElMessage.error('转让目标必须是该团队的 Admin')
+    } else if (shouldShowNetworkError(error)) {
+      ElMessage.error('转让失败，请重试')
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleClose = () => {
+  emit('update:visible', false)
+}
 </script>
 
 <style scoped>
-.placeholder {
-  color: #909399;
+:deep(.el-dialog) {
+  background-color: #0f172a !important;
+}
+:deep(.el-dialog__header),
+:deep(.el-dialog__body),
+:deep(.el-dialog__footer) {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
+}
+
+.transfer-owner__body {
+  margin-bottom: 8px;
+}
+
+.transfer-owner__hint {
+  margin: 0 0 16px;
   font-size: 13px;
+  line-height: 1.8;
+  color: #94a3b8;
 }
 </style>
