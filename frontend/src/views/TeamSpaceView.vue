@@ -8,6 +8,11 @@
       <div class="page-header__actions">
         <el-button @click="router.push('/teams')">返回团队列表</el-button>
         <el-button type="primary" @click="reloadAll" :loading="loading">刷新</el-button>
+        <template v-if="currentUserRole === 'Owner'">
+          <el-button type="warning" @click="showTransferDialog = true">转让所有权</el-button>
+          <el-button type="danger" @click="confirmDissolve">解散团队</el-button>
+        </template>
+        <el-button v-else @click="confirmLeave">离开团队</el-button>
       </div>
     </div>
 
@@ -169,17 +174,13 @@
       </el-col>
     </el-row>
 
-    <!--
-      Lab3 占位：团队空间扩展区
-      由 feature/frontend-team-lifecycle / feature/frontend-task-dependency 替换为：
-        - 工具栏：离开团队 / 转让所有权 / 解散团队（按角色显隐）
-        - 任务详情侧栏的依赖面板（<TaskDependencyPanel scope="team" />）
-        - 活动日志 Tab（<TeamActivityList />）
-    -->
-    <div class="lab3-placeholder">
-      <!-- TODO: Lab3 - 团队生命周期工具栏 + 活动日志 Tab + 任务依赖面板嵌入 -->
-      Lab3 待实现：团队生命周期操作（离开 / 转让 / 解散）、活动日志、任务依赖面板
-    </div>
+    <TransferOwnerDialog
+      v-model:visible="showTransferDialog"
+      :team-id="teamId"
+      :team-name="currentTeam?.name || ''"
+      :members="members"
+      @done="onTransferDone"
+    />
 
     <TeamTaskEditDialog
       v-model:visible="taskDialogVisible"
@@ -231,6 +232,7 @@ import { teamApi } from '@/api/team'
 import { teamTaskApi } from '@/api/teamTask'
 import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
 import MemberRoleDialog from '@/components/MemberRoleDialog.vue'
+import TransferOwnerDialog from '@/components/TransferOwnerDialog.vue'
 import {
   statusLabel,
   statusTagType,
@@ -261,6 +263,8 @@ const memberDialogVisible = ref(false)
 const memberLoading = ref(false)
 const memberFormRef = ref(null)
 const memberForm = reactive({ username: '' })
+
+const showTransferDialog = ref(false)
 
 const filters = reactive({
   keyword: '',
@@ -446,6 +450,48 @@ const filteredTasks = computed(() => {
 const handleFilterChange = () => {
   // 筛选条件变更，computed 会自动更新 filteredTasks
 }
+
+const confirmLeave = async () => {
+  try {
+    await ElMessageBox.confirm(
+      '确认离开此团队？离开后将无法访问团队资源。',
+      '离开团队',
+      { confirmButtonText: '确认离开', cancelButtonText: '取消', type: 'warning' }
+    )
+    await teamStore.leaveTeam(teamId)
+    ElMessage.success('已成功离开团队')
+    router.push('/teams')
+  } catch (error) {
+    if (error !== 'cancel') {
+      if (error?.code === 60308) {
+        ElMessage.error('Owner 不能直接离开，请先转让所有权')
+      } else {
+        ElMessage.error('操作失败')
+      }
+    }
+  }
+}
+
+const confirmDissolve = async () => {
+  try {
+    await ElMessageBox.confirm(
+      '确认解散此团队？此操作将永久删除团队及所有相关数据，不可撤销！',
+      '解散团队',
+      { confirmButtonText: '确认解散', cancelButtonText: '取消', type: 'error' }
+    )
+    await teamStore.dissolveTeam(teamId)
+    ElMessage.success('团队已解散')
+    router.push('/teams')
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('操作失败')
+    }
+  }
+}
+
+const onTransferDone = async () => {
+  await reloadAll()
+}
 </script>
 
 <style scoped>
@@ -456,22 +502,17 @@ const handleFilterChange = () => {
   color: #e2e8f0;
 }
 
-/* Lab3 占位区样式（承接分支替换后可删除） */
-.lab3-placeholder {
-  margin-top: 16px;
-  padding: 12px 16px;
-  border: 1px dashed #475569;
-  border-radius: 6px;
-  color: #94a3b8;
-  font-size: 13px;
-  background: rgba(148, 163, 184, 0.06);
-}
-
 .page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
+}
+
+.page-header__actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
 .page-header__title {
