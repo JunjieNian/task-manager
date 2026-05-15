@@ -56,120 +56,126 @@
 
       <el-col :span="16">
         <el-card class="panel-card">
-          <div class="panel-header">
-            <div>
-              <h3>团队任务</h3>
-              <p class="panel-subtitle">{{ filteredTasks.length }} 个任务</p>
-            </div>
-            <el-button
-              v-if="['Admin', 'Owner'].includes(currentUserRole)"
-              type="primary"
-              size="small"
-              @click="openTaskDialog(null)"
-            >创建任务</el-button>
-          </div>
-
-          <!-- 筛选栏 -->
-          <div class="filter-bar">
-            <el-input
-              v-model="filters.keyword"
-              placeholder="搜索任务标题"
-              clearable
-              class="filter-keyword"
-              @clear="handleFilterChange"
-              @keyup.enter="handleFilterChange"
-            />
-            <el-select
-              v-model="filters.status"
-              placeholder="状态筛选"
-              clearable
-              @change="handleFilterChange"
-            >
-              <el-option
-                v-for="item in STATUS_OPTIONS"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-            <el-select
-              v-model="filters.priority"
-              placeholder="优先级筛选"
-              clearable
-              @change="handleFilterChange"
-            >
-              <el-option
-                v-for="item in PRIORITY_OPTIONS"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-            <el-button @click="handleFilterChange">搜索</el-button>
-          </div>
-
-          <el-table :data="filteredTasks" stripe border size="small">
-            <el-table-column prop="title" label="标题" />
-            <el-table-column label="状态" width="120">
-              <template #default="{ row }">
-                <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="优先级" width="120">
-              <template #default="{ row }">
-                <el-tag :type="priorityTagType(row.priority)">{{ priorityLabel(row.priority) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="负责人" width="140">
-              <template #default="{ row }">
-                {{ getAssigneeName(row) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="截止时间" width="140">
-              <template #default="{ row }">
-                {{ formatDueDate(row.dueAt) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="更新时间" width="140">
-              <template #default="{ row }">
-                {{ formatUpdatedAt(row.updatedAt) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="280">
-              <template #default="{ row }">
+          <el-tabs v-model="activeTab" @tab-change="handleTabChange">
+            <el-tab-pane label="团队任务" name="tasks">
+              <div class="panel-header">
+                <div>
+                  <p class="panel-subtitle">{{ filteredTasks.length }} 个任务</p>
+                </div>
                 <el-button
                   v-if="['Admin', 'Owner'].includes(currentUserRole)"
                   type="primary"
                   size="small"
-                  @click="openTaskDialog(row)"
-                >编辑</el-button>
-                <el-button
-                  v-if="['Admin', 'Owner'].includes(currentUserRole)"
-                  type="danger"
-                  size="small"
-                  @click="confirmDeleteTask(row)"
-                >删除</el-button>
-                <el-button
-                  v-if="canUpdateStatus(row) && row.status !== 'DONE'"
-                  type="success"
-                  size="small"
-                  @click="completeTask(row)"
-                >完成</el-button>
-                <el-button
-                  v-if="canUpdateStatus(row) && row.status === 'DONE'"
-                  size="small"
-                  @click="changeTaskStatus(row)"
-                >重新开始</el-button>
-                <el-button
-                  v-if="canUpdateStatus(row) && row.status === 'TODO'"
-                  size="small"
-                  @click="changeTaskStatus(row)"
-                >开始</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
+                  @click="openTaskDialog(null)"
+                >创建任务</el-button>
+              </div>
 
-          <div v-if="tasks.length === 0" class="empty-state">暂无任务</div>
+              <div class="filter-bar">
+                <el-input
+                  v-model="filters.keyword"
+                  placeholder="搜索任务标题"
+                  clearable
+                  class="filter-keyword"
+                  @clear="handleFilterChange"
+                  @keyup.enter="handleFilterChange"
+                />
+                <el-select
+                  v-model="filters.status"
+                  placeholder="状态筛选"
+                  clearable
+                  @change="handleFilterChange"
+                >
+                  <el-option
+                    v-for="item in STATUS_OPTIONS"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
+                </el-select>
+                <el-select
+                  v-model="filters.priority"
+                  placeholder="优先级筛选"
+                  clearable
+                  @change="handleFilterChange"
+                >
+                  <el-option
+                    v-for="item in PRIORITY_OPTIONS"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
+                </el-select>
+                <el-button @click="handleFilterChange">搜索</el-button>
+              </div>
+
+              <el-table :data="filteredTasks" stripe border size="small">
+                <el-table-column prop="title" label="标题" />
+                <el-table-column label="状态" width="120">
+                  <template #default="{ row }">
+                    <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="优先级" width="120">
+                  <template #default="{ row }">
+                    <el-tag :type="priorityTagType(row.priority)">{{ priorityLabel(row.priority) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="负责人" width="140">
+                  <template #default="{ row }">
+                    {{ getAssigneeName(row) }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="截止时间" width="140">
+                  <template #default="{ row }">
+                    {{ formatDueDate(row.dueAt) }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="更新时间" width="140">
+                  <template #default="{ row }">
+                    {{ formatUpdatedAt(row.updatedAt) }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="280">
+                  <template #default="{ row }">
+                    <el-button
+                      v-if="['Admin', 'Owner'].includes(currentUserRole)"
+                      type="primary"
+                      size="small"
+                      @click="openTaskDialog(row)"
+                    >编辑</el-button>
+                    <el-button
+                      v-if="['Admin', 'Owner'].includes(currentUserRole)"
+                      type="danger"
+                      size="small"
+                      @click="confirmDeleteTask(row)"
+                    >删除</el-button>
+                    <el-button
+                      v-if="canUpdateStatus(row) && row.status !== 'DONE'"
+                      type="success"
+                      size="small"
+                      @click="completeTask(row)"
+                    >完成</el-button>
+                    <el-button
+                      v-if="canUpdateStatus(row) && row.status === 'DONE'"
+                      size="small"
+                      @click="changeTaskStatus(row)"
+                    >重新开始</el-button>
+                    <el-button
+                      v-if="canUpdateStatus(row) && row.status === 'TODO'"
+                      size="small"
+                      @click="changeTaskStatus(row)"
+                    >开始</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+
+              <div v-if="tasks.length === 0" class="empty-state">暂无任务</div>
+            </el-tab-pane>
+
+            <el-tab-pane label="活动日志" name="activities">
+              <TeamActivityList :team-id="teamId" />
+            </el-tab-pane>
+          </el-tabs>
         </el-card>
       </el-col>
     </el-row>
@@ -233,6 +239,7 @@ import { teamTaskApi } from '@/api/teamTask'
 import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
 import MemberRoleDialog from '@/components/MemberRoleDialog.vue'
 import TransferOwnerDialog from '@/components/TransferOwnerDialog.vue'
+import TeamActivityList from '@/components/TeamActivityList.vue'
 import {
   statusLabel,
   statusTagType,
@@ -265,6 +272,8 @@ const memberFormRef = ref(null)
 const memberForm = reactive({ username: '' })
 
 const showTransferDialog = ref(false)
+
+const activeTab = ref('tasks')
 
 const filters = reactive({
   keyword: '',
@@ -448,7 +457,12 @@ const filteredTasks = computed(() => {
 })
 
 const handleFilterChange = () => {
-  // 筛选条件变更，computed 会自动更新 filteredTasks
+}
+
+const handleTabChange = (tabName) => {
+  if (tabName === 'activities') {
+    teamStore.fetchActivities(teamId)
+  }
 }
 
 const confirmLeave = async () => {
@@ -560,5 +574,17 @@ const onTransferDone = async () => {
 
 .filter-keyword {
   width: 200px;
+}
+
+:deep(.el-tabs__item) {
+  color: #94a3b8;
+}
+
+:deep(.el-tabs__item.is-active) {
+  color: #48a6ff;
+}
+
+:deep(.el-tabs__nav-wrap::after) {
+  background-color: #1f2937;
 }
 </style>
