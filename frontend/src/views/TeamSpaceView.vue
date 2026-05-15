@@ -122,7 +122,8 @@
                 </el-table-column>
                 <el-table-column label="负责人" width="140">
                   <template #default="{ row }">
-                    {{ getAssigneeName(row) }}
+                    <el-tag v-if="row.assigneeId == null" type="info" size="small">未分配</el-tag>
+                    <span v-else>{{ getAssigneeName(row) }}</span>
                   </template>
                 </el-table-column>
                 <el-table-column label="截止时间" width="140">
@@ -301,7 +302,12 @@ const loadTeam = async () => {
     currentTeam.value = data
     currentUserRole.value = normalizeRole(data?.currentUserRole)
   } catch (error) {
-    ElMessage.error('团队信息加载失败')
+    if (error?.code === 60401 || error?.response?.status === 404) {
+      ElMessage.error('团队不存在或已被解散')
+      router.push('/teams')
+    } else {
+      ElMessage.error('团队信息加载失败')
+    }
   }
 }
 
