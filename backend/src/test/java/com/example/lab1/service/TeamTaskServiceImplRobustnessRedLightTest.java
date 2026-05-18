@@ -1,0 +1,112 @@
+package com.example.lab1.service;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.example.lab1.common.ErrorCode;
+import com.example.lab1.dto.TeamTaskRequest;
+import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
+import com.example.lab1.entity.TeamMember;
+import com.example.lab1.entity.TeamTask;
+import com.example.lab1.exception.BusinessException;
+import com.example.lab1.repository.TeamMemberRepository;
+import com.example.lab1.repository.TeamTaskRepository;
+import com.example.lab1.repository.UserRepository;
+import com.example.lab1.service.impl.TeamTaskServiceImpl;
+
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+/**
+ * {@link TeamTaskServiceImpl} Lab3 依赖接入的鲁棒性 / 红灯测试。
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("TeamTaskServiceImpl 鲁棒性 / 红灯测试")
+class TeamTaskServiceImplRobustnessRedLightTest {
+
+    private static final long ADMIN_ID = 1L;
+    private static final long TEAM_ID = 100L;
+    private static final long TASK_ID = 50L;
+
+    @Mock private TeamTaskRepository teamTaskRepository;
+    @Mock private TeamMemberRepository teamMemberRepository;
+    @Mock private UserRepository userRepository;
+    @Mock private TeamPermissionService teamPermissionService;
+    @Mock private TeamTaskDependencyService teamTaskDependencyService;
+    @InjectMocks private TeamTaskServiceImpl teamTaskService;
+
+    @Test
+    void patchStatus_notFound_neverCallsDependencyService() {
+        TeamMember membership = new TeamMember();
+        when(teamPermissionService.requireMembership(TEAM_ID, ADMIN_ID)).thenReturn(membership);
+        doNothing().when(teamPermissionService).requireTaskAssignee(TEAM_ID, TASK_ID, ADMIN_ID);
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+        UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+        req.setStatus(TeamTask.Status.DONE);
+
+        assertThrows(
+                BusinessException.class,
+                () -> teamTaskService.patchStatus(ADMIN_ID, TEAM_ID, TASK_ID, req));
+
+        verify(teamTaskDependencyService, never()).requireAllPredecessorsDone(TEAM_ID, TASK_ID);
+    }
+
+    @Test
+    void updateTask_notFound_neverCallsDependencyService() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+        TeamTaskRequest req = new TeamTaskRequest();
+        req.setTitle("x");
+        req.setStatus(TeamTask.Status.DONE);
+        req.setPriority(TeamTask.Priority.MEDIUM);
+        req.setDueAt(LocalDateTime.now());
+
+        assertThrows(
+                BusinessException.class,
+                () -> teamTaskService.updateTask(ADMIN_ID, TEAM_ID, TASK_ID, req));
+
+        verify(teamTaskDependencyService, never()).requireAllPredecessorsDone(TEAM_ID, TASK_ID);
+    }
+
+    @Test
+    @Disabled("红灯：createTask 直接 DONE 未校验前置任务，与 updateTask/patchStatus 不一致")
+    void createTask_toDone_shouldRequirePredecessorsDone() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+        when(teamTaskRepository.save(org.mockito.ArgumentMatchers.any(TeamTask.class)))
+                .thenAnswer(
+                        inv -> {
+                            TeamTask t = inv.getArgument(0);
+                            t.setId(TASK_ID);
+                            return t;
+                        });
+
+        TeamTaskRequest req = new TeamTaskRequest();
+        req.setTitle("新建即完成");
+        req.setStatus(TeamTask.Status.DONE);
+        req.setPriority(TeamTask.Priority.MEDIUM);
+        req.setDueAt(LocalDateTime.now());
+
+        teamTaskService.createTask(ADMIN_ID, TEAM_ID, req);
+
+        verify(teamTaskDependencyService).requireAllPredecessorsDone(TEAM_ID, TASK_ID);
+    }
+
+    @Test
+    @Disabled("红灯：deleteTask 删除后应写活动日志（依赖 ActivityLogServiceImpl，lifecycle 分支）")
+    void deleteTask_shouldRecordActivityLogWithImpact() {
+        // 启用前需注入 ActivityLogService 并在 removeAllRelations 后 record
+    }
+}

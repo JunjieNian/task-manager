@@ -11,6 +11,7 @@ import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
 import com.example.lab1.service.TeamPermissionService;
+import com.example.lab1.service.TeamTaskDependencyService;
 import com.example.lab1.service.TeamTaskService;
 
 import org.springframework.stereotype.Service;
@@ -31,16 +32,19 @@ public class TeamTaskServiceImpl implements TeamTaskService {
     private final TeamMemberRepository teamMemberRepository;
     private final UserRepository userRepository;
     private final TeamPermissionService teamPermissionService;
+    private final TeamTaskDependencyService teamTaskDependencyService;
 
     public TeamTaskServiceImpl(
             TeamTaskRepository teamTaskRepository,
             TeamMemberRepository teamMemberRepository,
             UserRepository userRepository,
-            TeamPermissionService teamPermissionService) {
+            TeamPermissionService teamPermissionService,
+            TeamTaskDependencyService teamTaskDependencyService) {
         this.teamTaskRepository = teamTaskRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.userRepository = userRepository;
         this.teamPermissionService = teamPermissionService;
+        this.teamTaskDependencyService = teamTaskDependencyService;
     }
 
     @Override
@@ -94,6 +98,9 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                                 () ->
                                         new BusinessException(
                                                 ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
+        if (request.getStatus() == TeamTask.Status.DONE) {
+            teamTaskDependencyService.requireAllPredecessorsDone(teamId, taskId);
+        }
         task.setTitle(request.getTitle());
         task.setDescription(request.getDescription());
         task.setStatus(request.getStatus());
@@ -115,6 +122,9 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                                 () ->
                                         new BusinessException(
                                                 ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
+        if (request.getStatus() == TeamTask.Status.DONE) {
+            teamTaskDependencyService.requireAllPredecessorsDone(teamId, taskId);
+        }
         task.setStatus(request.getStatus());
         teamTaskRepository.save(task);
     }
@@ -129,6 +139,7 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                                 () ->
                                         new BusinessException(
                                                 ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
+        teamTaskDependencyService.removeAllRelations(teamId, taskId);
         teamTaskRepository.delete(task);
     }
 
