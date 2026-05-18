@@ -12,7 +12,6 @@ import com.example.lab1.repository.PersonalTaskDependencyRepository;
 import com.example.lab1.repository.TaskRepository;
 import com.example.lab1.service.impl.PersonalTaskDependencyServiceImpl;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,13 +23,12 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 红灯测试：依赖 {@link PersonalTaskDependencyServiceImpl#addDependency} 接入
- * {@link com.example.lab1.service.util.DependencyGraphChecker} 后应转绿。
+ * 环检测专项红灯（已转绿）：lab3 §9.1 库中 B→A 后再加 A→B 须 {@code DEPENDENCY_CYCLE}。
  * <p>
- * 业务规则（lab3 §9.1）：库中已有 B 依赖 A（边 B→A），再添加 A 依赖 B 应抛 {@code DEPENDENCY_CYCLE}。
+ * 更多鲁棒性场景见 {@link PersonalTaskDependencyServiceImplRobustnessRedLightTest}。
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("PersonalTaskDependencyService 环检测红灯测试")
+@DisplayName("PersonalTaskDependencyService 环检测专项（§9.1，已转绿）")
 class PersonalTaskDependencyServiceImplCycleRedLightTest {
 
   private static final long USER_ID = 1L;
@@ -42,7 +40,6 @@ class PersonalTaskDependencyServiceImplCycleRedLightTest {
   @InjectMocks private PersonalTaskDependencyServiceImpl service;
 
   @Test
-  @Disabled("红灯：实现 addDependency 后启用（应抛 DEPENDENCY_CYCLE / 60306）")
   void addDependency_whenBAlreadyDependsOnA_rejectAdependsOnB_withDependencyCycle() {
     Task taskA = ownedTask(TASK_A);
     Task taskB = ownedTask(TASK_B);
