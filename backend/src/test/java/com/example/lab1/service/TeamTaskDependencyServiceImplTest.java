@@ -1,51 +1,273 @@
 package com.example.lab1.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.example.lab1.common.ErrorCode;
+import com.example.lab1.dto.DependencyImpactVO;
+import com.example.lab1.dto.TeamDependencyVO;
+import com.example.lab1.entity.TeamTask;
+import com.example.lab1.entity.TeamTaskDependency;
+import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.TeamTaskDependencyServiceImpl;
 
-import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/**
- * {@link TeamTaskDependencyServiceImpl} 单元测试空壳（Lab3 init 阶段）。
- * <p>
- * 由 {@code feature/backend-task-dependency} 分支负责补全：
- * <ul>
- *   <li>Member 列依赖 / Admin 增删依赖正常路径</li>
- *   <li>Member 试图增删依赖 → {@code REQUIRE_ADMIN}</li>
- *   <li>非成员访问 → {@code NOT_TEAM_MEMBER}</li>
- *   <li>跨团队依赖（dependsOnTask 在另一 team）→ {@code DEPENDENCY_NOT_SAME_SCOPE}</li>
- *   <li>环依赖（DAG 检测）→ {@code DEPENDENCY_CYCLE}</li>
- *   <li>requireAllPredecessorsDone：前置未 DONE → {@code BLOCKED_BY_DEPENDENCY}</li>
- *   <li>removeAllRelations 在删除任务时被调用，返回正确计数 + 写活动日志</li>
- * </ul>
- */
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
 @ExtendWith(MockitoExtension.class)
+@DisplayName("TeamTaskDependencyService 单元测试")
 class TeamTaskDependencyServiceImplTest {
 
-    @Mock
-    private TeamTaskDependencyRepository dependencyRepository;
+    private static final long TEAM_ID = 100L;
+    private static final long OTHER_TEAM_ID = 200L;
+    private static final long ADMIN_ID = 1L;
+    private static final long MEMBER_ID = 2L;
+    private static final long TASK_A = 10L;
+    private static final long TASK_B = 20L;
+    private static final long TASK_C = 30L;
 
-    @Mock
-    private TeamTaskRepository teamTaskRepository;
+    @Mock private TeamTaskDependencyRepository dependencyRepository;
+    @Mock private TeamTaskRepository teamTaskRepository;
+    @Mock private TeamPermissionService teamPermissionService;
+    @Mock private ActivityLogService activityLogService;
+    @InjectMocks private TeamTaskDependencyServiceImpl service;
 
-    @Mock
-    private TeamPermissionService teamPermissionService;
+    @Nested
+    @DisplayName("1. addDependency")
+    class AddDependency {
 
-    @Mock
-    private ActivityLogService activityLogService;
+        @Test
+        void admin_success_persistsWithTeamId() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_B, TEAM_ID)));
+            when(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
+                            TEAM_ID, TASK_A, TASK_B))
+                    .thenReturn(Optional.empty());
+            when(dependencyRepository.findByTeamId(TEAM_ID)).thenReturn(List.of());
 
-    @InjectMocks
-    private TeamTaskDependencyServiceImpl teamTaskDependencyService;
+            TeamTaskDependency saved = new TeamTaskDependency();
+            saved.setId(50L);
+            when(dependencyRepository.save(any(TeamTaskDependency.class))).thenReturn(saved);
 
-    @Test
-    @Disabled("TODO: Lab3 - feature/backend-task-dependency")
-    void placeholderForCycleScopeAndDoneRules() {
-        // 留待承接分支按 Javadoc 列表补全
+            long id = service.addDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B);
+
+            assertEquals(50L, id);
+            verify(teamPermissionService).requireAdmin(TEAM_ID, ADMIN_ID);
+            ArgumentCaptor<TeamTaskDependency> captor =
+                    ArgumentCaptor.forClass(TeamTaskDependency.class);
+            verify(dependencyRepository).save(captor.capture());
+            assertEquals(TEAM_ID, captor.getValue().getTeamId());
+        }
+
+        @Test
+        void member_throwsRequireAdmin() {
+            doThrow(new BusinessException(ErrorCode.REQUIRE_ADMIN, "需要管理员或拥有者权限"))
+                    .when(teamPermissionService)
+                    .requireAdmin(TEAM_ID, MEMBER_ID);
+
+            assertEquals(
+                    ErrorCode.REQUIRE_ADMIN,
+                    assertThrows(
+                                    BusinessException.class,
+                                    () -> service.addDependency(MEMBER_ID, TEAM_ID, TASK_A, TASK_B))
+                            .getCode());
+        }
+
+        @Test
+        void reverseEdgeInTeam_throwsCycle() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_B, TEAM_ID)));
+            when(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
+                            TEAM_ID, TASK_A, TASK_B))
+                    .thenReturn(Optional.empty());
+
+            TeamTaskDependency bToA = edge(TEAM_ID, TASK_B, TASK_A);
+            when(dependencyRepository.findByTeamId(TEAM_ID)).thenReturn(List.of(bToA));
+
+            assertEquals(
+                    ErrorCode.DEPENDENCY_CYCLE,
+                    assertThrows(
+                                    BusinessException.class,
+                                    () -> service.addDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B))
+                            .getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("2. listDependencies")
+    class ListDependencies {
+
+        @Test
+        void member_listsPredecessorsInTeam() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+
+            TeamTaskDependency dep = edge(TEAM_ID, TASK_A, TASK_B);
+            dep.setId(1L);
+            dep.setCreatedAt(LocalDateTime.of(2026, 5, 1, 12, 0));
+            when(dependencyRepository.findByTeamIdAndTaskId(TEAM_ID, TASK_A))
+                    .thenReturn(List.of(dep));
+
+            TeamTask predecessor = teamTask(TASK_B, TEAM_ID);
+            predecessor.setTitle("前置");
+            predecessor.setStatus(TeamTask.Status.IN_PROGRESS);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(predecessor));
+
+            List<TeamDependencyVO> list = service.listDependencies(MEMBER_ID, TEAM_ID, TASK_A);
+
+            verify(teamPermissionService).requireMembership(TEAM_ID, MEMBER_ID);
+            assertEquals(1, list.size());
+            assertEquals(TEAM_ID, list.get(0).getTeamId());
+            assertEquals("前置", list.get(0).getDependsOnTitle());
+        }
+    }
+
+    @Nested
+    @DisplayName("3. removeDependency")
+    class RemoveDependency {
+
+        @Test
+        void admin_deletesEdge() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+            TeamTaskDependency dep = edge(TEAM_ID, TASK_A, TASK_B);
+            when(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
+                            TEAM_ID, TASK_A, TASK_B))
+                    .thenReturn(Optional.of(dep));
+
+            service.removeDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B);
+
+            verify(dependencyRepository).delete(dep);
+        }
+    }
+
+    @Nested
+    @DisplayName("4. blocksDone — requireAllPredecessorsDone")
+    class BlocksDone {
+
+        @Test
+        void blocksWhenPredecessorNotDone() {
+            TeamTaskDependency dep = edge(TEAM_ID, TASK_A, TASK_B);
+            when(dependencyRepository.findByTeamIdAndTaskId(TEAM_ID, TASK_A))
+                    .thenReturn(List.of(dep));
+
+            TeamTask todo = teamTask(TASK_B, TEAM_ID);
+            todo.setStatus(TeamTask.Status.TODO);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(todo));
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> service.requireAllPredecessorsDone(TEAM_ID, TASK_A));
+            assertEquals(ErrorCode.BLOCKED_BY_DEPENDENCY, ex.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("5. removeAllRelations")
+    class RemoveAllRelations {
+
+        @Test
+        void deletesByTeamAndTask_returnsCounts() {
+            when(dependencyRepository.findByTeamIdAndTaskId(TEAM_ID, TASK_A))
+                    .thenReturn(List.of(edge(TEAM_ID, TASK_A, TASK_B)));
+            when(dependencyRepository.findByTeamIdAndDependsOnTaskId(TEAM_ID, TASK_A))
+                    .thenReturn(List.of(edge(TEAM_ID, TASK_C, TASK_A)));
+
+            DependencyImpactVO impact = service.removeAllRelations(TEAM_ID, TASK_A);
+
+            assertEquals(2, impact.getTotalRemoved());
+            verify(dependencyRepository).deleteAllRelationsByTaskId(TEAM_ID, TASK_A);
+        }
+    }
+
+    @Nested
+    @DisplayName("2. task / dependsOnTask 同 team")
+    class SameTeamValidation {
+
+        @Test
+        void addDependency_dependsOnInOtherTeam_throwsNotSameScope() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.empty());
+            when(teamTaskRepository.findById(TASK_B))
+                    .thenReturn(Optional.of(teamTask(TASK_B, OTHER_TEAM_ID)));
+
+            assertEquals(
+                    ErrorCode.DEPENDENCY_NOT_SAME_SCOPE,
+                    assertThrows(
+                                    BusinessException.class,
+                                    () -> service.addDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B))
+                            .getCode());
+        }
+
+        @Test
+        void addDependency_successorNotInTeam_throwsTeamTaskNotFound() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.empty());
+
+            assertEquals(
+                    ErrorCode.TEAM_TASK_NOT_FOUND,
+                    assertThrows(
+                                    BusinessException.class,
+                                    () -> service.addDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B))
+                            .getCode());
+        }
+
+        @Test
+        void listDependencies_taskInWrongTeam_throwsTeamTaskNotFound() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.empty());
+
+            assertEquals(
+                    ErrorCode.TEAM_TASK_NOT_FOUND,
+                    assertThrows(
+                                    BusinessException.class,
+                                    () -> service.listDependencies(MEMBER_ID, TEAM_ID, TASK_A))
+                            .getCode());
+        }
+    }
+
+    private static TeamTask teamTask(long id, long teamId) {
+        TeamTask task = new TeamTask();
+        task.setId(id);
+        task.setTeamId(teamId);
+        task.setCreatorId(ADMIN_ID);
+        task.setTitle("t");
+        task.setStatus(TeamTask.Status.TODO);
+        task.setPriority(TeamTask.Priority.MEDIUM);
+        task.setDueAt(LocalDateTime.of(2026, 12, 31, 23, 59));
+        return task;
+    }
+
+    private static TeamTaskDependency edge(long teamId, long taskId, long dependsOn) {
+        TeamTaskDependency e = new TeamTaskDependency();
+        e.setTeamId(teamId);
+        e.setTaskId(taskId);
+        e.setDependsOnTaskId(dependsOn);
+        return e;
     }
 }
