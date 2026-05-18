@@ -1,6 +1,7 @@
 package com.example.lab1.service.impl;
 
 import com.example.lab1.common.ErrorCode;
+import com.example.lab1.dto.DependencyImpactVO;
 import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.TeamTaskVO;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
@@ -10,6 +11,7 @@ import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
+import com.example.lab1.service.ActivityLogService;
 import com.example.lab1.service.TeamPermissionService;
 import com.example.lab1.service.TeamTaskDependencyService;
 import com.example.lab1.service.TeamTaskService;
@@ -28,23 +30,29 @@ import java.util.stream.Collectors;
 @Service
 public class TeamTaskServiceImpl implements TeamTaskService {
 
+    private static final String ACTION_TASK_DELETED = "TASK_DELETED";
+    private static final String TARGET_TYPE_TEAM_TASK = "TEAM_TASK";
+
     private final TeamTaskRepository teamTaskRepository;
     private final TeamMemberRepository teamMemberRepository;
     private final UserRepository userRepository;
     private final TeamPermissionService teamPermissionService;
     private final TeamTaskDependencyService teamTaskDependencyService;
+    private final ActivityLogService activityLogService;
 
     public TeamTaskServiceImpl(
             TeamTaskRepository teamTaskRepository,
             TeamMemberRepository teamMemberRepository,
             UserRepository userRepository,
             TeamPermissionService teamPermissionService,
-            TeamTaskDependencyService teamTaskDependencyService) {
+            TeamTaskDependencyService teamTaskDependencyService,
+            ActivityLogService activityLogService) {
         this.teamTaskRepository = teamTaskRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.userRepository = userRepository;
         this.teamPermissionService = teamPermissionService;
         this.teamTaskDependencyService = teamTaskDependencyService;
+        this.activityLogService = activityLogService;
     }
 
     @Override
@@ -139,8 +147,24 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                                 () ->
                                         new BusinessException(
                                                 ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
-        teamTaskDependencyService.removeAllRelations(teamId, taskId);
+        DependencyImpactVO impact = teamTaskDependencyService.removeAllRelations(teamId, taskId);
+        recordDependencyCleanupOnTaskDelete(userId, teamId, taskId, impact);
         teamTaskRepository.delete(task);
+    }
+
+    private void recordDependencyCleanupOnTaskDelete(
+            long actorId, long teamId, long taskId, DependencyImpactVO impact) {
+        if (impact.getTotalRemoved() <= 0) {
+            return;
+        }
+        String payload =
+                String.format(
+                        "{\"removedAsSuccessor\":%d,\"removedAsPredecessor\":%d,\"totalRemoved\":%d}",
+                        impact.getRemovedAsSuccessor(),
+                        impact.getRemovedAsPredecessor(),
+                        impact.getTotalRemoved());
+        activityLogService.record(
+                teamId, actorId, ACTION_TASK_DELETED, TARGET_TYPE_TEAM_TASK, taskId, payload);
     }
 
     /**

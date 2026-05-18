@@ -1,6 +1,7 @@
 package com.example.lab1.service;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -44,6 +45,7 @@ class TeamTaskServiceImplRobustnessRedLightTest {
     @Mock private UserRepository userRepository;
     @Mock private TeamPermissionService teamPermissionService;
     @Mock private TeamTaskDependencyService teamTaskDependencyService;
+    @Mock private ActivityLogService activityLogService;
     @InjectMocks private TeamTaskServiceImpl teamTaskService;
 
     @Test
@@ -105,8 +107,25 @@ class TeamTaskServiceImplRobustnessRedLightTest {
     }
 
     @Test
-    @Disabled("红灯：deleteTask 删除后应写活动日志（依赖 ActivityLogServiceImpl，lifecycle 分支）")
-    void deleteTask_shouldRecordActivityLogWithImpact() {
-        // 启用前需注入 ActivityLogService 并在 removeAllRelations 后 record
+    void deleteTask_withImpact_recordsActivityLog() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+        TeamTask task = new TeamTask();
+        task.setId(TASK_ID);
+        task.setTeamId(TEAM_ID);
+        when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+        when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                .thenReturn(new com.example.lab1.dto.DependencyImpactVO(2, 1));
+
+        teamTaskService.deleteTask(ADMIN_ID, TEAM_ID, TASK_ID);
+
+        verify(teamTaskDependencyService).removeAllRelations(TEAM_ID, TASK_ID);
+        verify(activityLogService)
+                .record(
+                        eq(TEAM_ID),
+                        eq(ADMIN_ID),
+                        eq("TASK_DELETED"),
+                        eq("TEAM_TASK"),
+                        eq(TASK_ID),
+                        eq("{\"removedAsSuccessor\":2,\"removedAsPredecessor\":1,\"totalRemoved\":3}"));
     }
 }

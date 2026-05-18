@@ -18,6 +18,9 @@ import com.example.lab1.service.impl.TeamPermissionServiceImpl;
 import com.example.lab1.service.impl.TeamTaskDependencyServiceImpl;
 import com.example.lab1.service.impl.TeamTaskServiceImpl;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -140,6 +143,16 @@ class TeamTaskServiceImplIntegrationTest {
             assertThat(dependencyRepository.findByTeamIdAndTaskId(TEAM_ID, taskA)).isEmpty();
             assertThat(dependencyRepository.findByTeamIdAndDependsOnTaskId(TEAM_ID, taskA))
                     .isEmpty();
+
+            verify(activityLogService)
+                    .record(
+                            eq(TEAM_ID),
+                            eq(ADMIN_ID),
+                            eq("TASK_DELETED"),
+                            eq("TEAM_TASK"),
+                            eq(taskA),
+                            eq(
+                                    "{\"removedAsSuccessor\":1,\"removedAsPredecessor\":1,\"totalRemoved\":2}"));
         }
     }
 

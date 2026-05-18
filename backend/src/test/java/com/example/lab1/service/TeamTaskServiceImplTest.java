@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -78,6 +79,9 @@ class TeamTaskServiceImplTest {
 
     @Mock
     private TeamTaskDependencyService teamTaskDependencyService;
+
+    @Mock
+    private ActivityLogService activityLogService;
 
     @InjectMocks
     private TeamTaskServiceImpl teamTaskService;
@@ -419,6 +423,8 @@ class TeamTaskServiceImplTest {
         when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
         TeamTask existing = sampleTask(TASK_ID, "待删");
         when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+        when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                .thenReturn(new DependencyImpactVO(0, 0));
 
         teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
 
@@ -431,6 +437,8 @@ class TeamTaskServiceImplTest {
         when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(ownerMember());
         TeamTask existing = sampleTask(TASK_ID, "负责人删");
         when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+        when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                .thenReturn(new DependencyImpactVO(0, 0));
 
         teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
 
@@ -802,9 +810,32 @@ class TeamTaskServiceImplTest {
 
             teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
 
-            InOrder order = inOrder(teamTaskDependencyService, teamTaskRepository);
+            InOrder order = inOrder(teamTaskDependencyService, activityLogService, teamTaskRepository);
             order.verify(teamTaskDependencyService).removeAllRelations(TEAM_ID, TASK_ID);
+            order.verify(activityLogService)
+                    .record(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq("TASK_DELETED"),
+                            eq("TEAM_TASK"),
+                            eq(TASK_ID),
+                            org.mockito.ArgumentMatchers.contains("\"totalRemoved\":2"));
             order.verify(teamTaskRepository).delete(existing);
+        }
+
+        @Test
+        void noRelations_skipsActivityLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            TeamTask existing = sampleTask(TASK_ID, "无依赖");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                    .thenReturn(new DependencyImpactVO(0, 0));
+
+            teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
+
+            verify(activityLogService, never())
+                    .record(anyLong(), anyLong(), any(), any(), any(), any());
+            verify(teamTaskRepository).delete(existing);
         }
 
         @Test
