@@ -6,7 +6,9 @@ import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.TeamLifecycleService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,6 +30,7 @@ import java.io.Serializable;
  * <p>对应 {@code docs/api.md} §Lab3 团队生命周期。
  */
 @RestController
+@Validated
 @RequestMapping("/api/teams/{teamId}")
 public class TeamLifecycleController {
 
@@ -42,7 +45,8 @@ public class TeamLifecycleController {
     }
 
     @PostMapping("/leave")
-    public Result<Serializable> leave(@PathVariable long teamId) {
+    public Result<Serializable> leave(
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId) {
         long userId = currentUserIdProvider.currentUserId();
         teamLifecycleService.leaveTeam(teamId, userId);
         return Result.successWithoutData("已离开团队");
@@ -50,7 +54,7 @@ public class TeamLifecycleController {
 
     @PostMapping("/transfer-owner")
     public Result<Serializable> transferOwner(
-            @PathVariable long teamId,
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
             @Valid @RequestBody TransferOwnerRequest request) {
         long userId = currentUserIdProvider.currentUserId();
         teamLifecycleService.transferOwner(teamId, userId, request.getNewOwnerUserId());
@@ -58,7 +62,8 @@ public class TeamLifecycleController {
     }
 
     @DeleteMapping
-    public Result<Serializable> dissolve(@PathVariable long teamId) {
+    public Result<Serializable> dissolve(
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId) {
         long userId = currentUserIdProvider.currentUserId();
         teamLifecycleService.dissolveTeam(teamId, userId);
         return Result.successWithoutData("团队已解散");

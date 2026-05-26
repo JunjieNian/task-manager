@@ -9,7 +9,9 @@ import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.TaskService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +29,7 @@ import java.util.LinkedHashMap;
  * 个人任务 REST 接口，与 api.md §6 一致。
  */
 @RestController
+@Validated
 @RequestMapping("/api/tasks")
 public class TaskController {
 
@@ -58,7 +61,7 @@ public class TaskController {
      * api.md §6.2 任务详情。
      */
     @GetMapping("/{id}")
-    public Result<TaskVO> getById(@PathVariable long id) {
+    public Result<TaskVO> getById(@PathVariable @Positive(message = "任务 ID 必须为正整数") long id) {
         long userId = currentUserIdProvider.currentUserId();
         return Result.success(taskService.getTask(userId, id));
     }
@@ -79,7 +82,9 @@ public class TaskController {
      * api.md §6.4 更新任务。
      */
     @PutMapping("/{id}")
-    public Result<Serializable> update(@PathVariable long id, @Valid @RequestBody TaskRequest request) {
+    public Result<Serializable> update(
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long id,
+            @Valid @RequestBody TaskRequest request) {
         long userId = currentUserIdProvider.currentUserId();
         taskService.updateTask(userId, id, request);
         return Result.successWithoutData("更新成功");
@@ -89,7 +94,7 @@ public class TaskController {
      * api.md §6.5 删除任务。
      */
     @DeleteMapping("/{id}")
-    public Result<Serializable> delete(@PathVariable long id) {
+    public Result<Serializable> delete(@PathVariable @Positive(message = "任务 ID 必须为正整数") long id) {
         long userId = currentUserIdProvider.currentUserId();
         taskService.deleteTask(userId, id);
         return Result.successWithoutData("删除成功");

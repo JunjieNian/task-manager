@@ -5,6 +5,9 @@ import com.example.lab1.dto.TeamActivityVO;
 import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.ActivityLogService;
 
+import jakarta.validation.constraints.Positive;
+
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,6 +26,7 @@ import java.util.ArrayList;
  * <p>对应 {@code docs/api.md} §Lab3 团队活动日志。
  */
 @RestController
+@Validated
 @RequestMapping("/api/teams/{teamId}/activities")
 public class TeamActivityController {
 
@@ -42,7 +46,7 @@ public class TeamActivityController {
 
     @GetMapping
     public Result<ArrayList<TeamActivityVO>> list(
-            @PathVariable long teamId,
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
             @RequestParam(defaultValue = "" + DEFAULT_LIMIT) int limit,
             @RequestParam(defaultValue = "0") int offset) {
         long userId = currentUserIdProvider.currentUserId();

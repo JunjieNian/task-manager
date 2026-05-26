@@ -13,6 +13,7 @@ import com.example.lab1.service.TeamPermissionService;
 import com.example.lab1.service.TeamTaskDependencyService;
 import com.example.lab1.service.util.DependencyGraphChecker;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,8 +60,9 @@ public class TeamTaskDependencyServiceImpl implements TeamTaskDependencyService 
     @Transactional
     public long addDependency(long userId, long teamId, long taskId, long dependsOnTaskId) {
         teamPermissionService.requireAdmin(teamId, userId);
-        requireTeamTask(teamId, taskId);
-        requireDependsOnTeamTask(teamId, dependsOnTaskId);
+        TeamTask task = requireTeamTask(teamId, taskId);
+        TeamTask dependsOnTask = requireDependsOnTeamTask(teamId, dependsOnTaskId);
+        validateSuccessorState(task, dependsOnTask);
 
         if (dependencyRepository
                 .findByTeamIdAndTaskIdAndDependsOnTaskId(teamId, taskId, dependsOnTaskId)
@@ -77,7 +79,11 @@ public class TeamTaskDependencyServiceImpl implements TeamTaskDependencyService 
         edge.setTeamId(teamId);
         edge.setTaskId(taskId);
         edge.setDependsOnTaskId(dependsOnTaskId);
-        return dependencyRepository.save(edge).getId();
+        try {
+            return dependencyRepository.save(edge).getId();
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该依赖关系已存在");
+        }
     }
 
     @Override
@@ -135,15 +141,24 @@ public class TeamTaskDependencyServiceImpl implements TeamTaskDependencyService 
                                         ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
     }
 
-    private void requireDependsOnTeamTask(long teamId, long dependsOnTaskId) {
-        if (teamTaskRepository.findByIdAndTeamId(dependsOnTaskId, teamId).isPresent()) {
-            return;
+    private TeamTask requireDependsOnTeamTask(long teamId, long dependsOnTaskId) {
+        var task = teamTaskRepository.findByIdAndTeamId(dependsOnTaskId, teamId);
+        if (task.isPresent()) {
+            return task.get();
         }
         if (teamTaskRepository.findById(dependsOnTaskId).isPresent()) {
             throw new BusinessException(
                     ErrorCode.DEPENDENCY_NOT_SAME_SCOPE, "不能依赖其他团队的任务");
         }
         throw new BusinessException(ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在");
+    }
+
+    private static void validateSuccessorState(TeamTask task, TeamTask dependsOnTask) {
+        if (task.getStatus() == TeamTask.Status.DONE
+                && dependsOnTask.getStatus() != TeamTask.Status.DONE) {
+            throw new BusinessException(
+                    ErrorCode.BLOCKED_BY_DEPENDENCY, "已完成任务不能添加未完成的前置任务");
+        }
     }
 
     private static boolean isDone(TeamTask task) {

@@ -7,7 +7,9 @@ import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.TeamTaskDependencyService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +30,7 @@ import java.util.LinkedHashMap;
  * 校验：列表 {@code requireMembership}，增删 {@code requireAdmin}。
  */
 @RestController
+@Validated
 @RequestMapping("/api/teams/{teamId}/tasks/{taskId}/dependencies")
 public class TeamTaskDependencyController {
 
@@ -49,7 +52,8 @@ public class TeamTaskDependencyController {
      */
     @GetMapping
     public Result<ArrayList<TeamDependencyVO>> list(
-            @PathVariable long teamId, @PathVariable long taskId) {
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long taskId) {
         long userId = currentUserIdProvider.currentUserId();
         return Result.success(
                 new ArrayList<>(dependencyService.listDependencies(userId, teamId, taskId)));
@@ -65,8 +69,8 @@ public class TeamTaskDependencyController {
      */
     @PostMapping
     public Result<LinkedHashMap<String, Long>> add(
-            @PathVariable long teamId,
-            @PathVariable long taskId,
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long taskId,
             @Valid @RequestBody AddDependencyRequest request) {
         long userId = currentUserIdProvider.currentUserId();
         long newId =
@@ -86,9 +90,9 @@ public class TeamTaskDependencyController {
      */
     @DeleteMapping("/{dependsOnTaskId}")
     public Result<Serializable> remove(
-            @PathVariable long teamId,
-            @PathVariable long taskId,
-            @PathVariable long dependsOnTaskId) {
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long taskId,
+            @PathVariable @Positive(message = "前置任务 ID 必须为正整数") long dependsOnTaskId) {
         long userId = currentUserIdProvider.currentUserId();
         dependencyService.removeDependency(userId, teamId, taskId, dependsOnTaskId);
         return Result.successWithoutData("依赖删除成功");
