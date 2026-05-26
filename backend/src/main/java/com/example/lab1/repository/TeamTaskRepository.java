@@ -5,6 +5,10 @@ import com.example.lab1.entity.TeamTask;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -38,4 +42,9 @@ public interface TeamTaskRepository extends JpaRepository<TeamTask, Long> {
      * 同 {@link #findByAssigneeId(Long)}，按截止时间升序、主键升序，与团队内列表排序约定一致。
      */
     List<TeamTask> findByAssigneeIdOrderByDueAtAscIdAsc(Long assigneeId);
+
+    /** 删除指定团队的全部任务，团队解散时使用。 */
+    @Modifying
+    @Query("delete from TeamTask t where t.teamId = :teamId")
+    void deleteAllByTeamId(@Param("teamId") Long teamId);
 }
