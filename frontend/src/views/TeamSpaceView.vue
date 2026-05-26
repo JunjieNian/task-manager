@@ -147,8 +147,9 @@
                     {{ formatUpdatedAt(row.updatedAt) }}
                   </template>
                 </el-table-column>
-                <el-table-column label="操作" width="280">
+                <el-table-column label="操作" width="340">
                   <template #default="{ row }">
+                    <el-button size="small" @click="openTaskDetail(row)">依赖</el-button>
                     <el-button
                       v-if="['Admin', 'Owner'].includes(currentUserRole)"
                       type="primary"
@@ -381,6 +382,7 @@ const fetchTasks = async () => {
     const res = await teamTaskApi.list(teamId)
     tasks.value = res.data || []
     await loadTeamDependencyBadges()
+    openTaskFromRouteQuery()
   } catch (error) {
     ElMessage.error('任务列表加载失败')
   }
@@ -445,6 +447,21 @@ const openRoleDialog = (member) => {
 const openTaskDetail = (task) => {
   selectedTask.value = task
   taskDetailVisible.value = true
+}
+
+const openTaskFromRouteQuery = async () => {
+  const routeTaskId = Number(route.query.taskId)
+  if (!routeTaskId) return
+
+  const matchedTask = tasks.value.find(task => Number(task.id) === routeTaskId)
+  if (!matchedTask) return
+
+  activeTab.value = 'tasks'
+  openTaskDetail(matchedTask)
+
+  if (route.query.panel === 'dependency') {
+    await router.replace({ name: 'TeamSpace', params: { id: teamId } })
+  }
 }
 
 const handleDependencyChanged = async () => {
