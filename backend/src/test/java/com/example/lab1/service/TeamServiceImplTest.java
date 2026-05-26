@@ -45,6 +45,10 @@ class TeamServiceImplTest {
     @Mock
     private TeamPermissionService teamPermissionService;
 
+    // 新增：Lab3 引入的依赖，避免 @InjectMocks 注入失败
+    @Mock
+    private TeamLifecycleService teamLifecycleService;
+
     // ---------- createTeam ----------
 
     @Test
