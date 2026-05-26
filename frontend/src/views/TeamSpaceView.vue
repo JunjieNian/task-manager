@@ -8,6 +8,11 @@
       <div class="page-header__actions">
         <el-button @click="router.push('/teams')">返回团队列表</el-button>
         <el-button type="primary" @click="reloadAll" :loading="loading">刷新</el-button>
+        <template v-if="currentUserRole === 'Owner'">
+          <el-button type="warning" @click="showTransferDialog = true">转让所有权</el-button>
+          <el-button type="danger" @click="confirmDissolve">解散团队</el-button>
+        </template>
+        <el-button v-else @click="confirmLeave">离开团队</el-button>
       </div>
     </div>
 
@@ -51,136 +56,143 @@
 
       <el-col :span="16">
         <el-card class="panel-card">
-          <div class="panel-header">
-            <div>
-              <h3>团队任务</h3>
-              <p class="panel-subtitle">{{ filteredTasks.length }} 个任务</p>
-            </div>
-            <el-button
-              v-if="['Admin', 'Owner'].includes(currentUserRole)"
-              type="primary"
-              size="small"
-              @click="openTaskDialog(null)"
-            >创建任务</el-button>
-          </div>
-
-          <!-- 筛选栏 -->
-          <div class="filter-bar">
-            <el-input
-              v-model="filters.keyword"
-              placeholder="搜索任务标题"
-              clearable
-              class="filter-keyword"
-              @clear="handleFilterChange"
-              @keyup.enter="handleFilterChange"
-            />
-            <el-select
-              v-model="filters.status"
-              placeholder="状态筛选"
-              clearable
-              @change="handleFilterChange"
-            >
-              <el-option
-                v-for="item in STATUS_OPTIONS"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-            <el-select
-              v-model="filters.priority"
-              placeholder="优先级筛选"
-              clearable
-              @change="handleFilterChange"
-            >
-              <el-option
-                v-for="item in PRIORITY_OPTIONS"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-            <el-button @click="handleFilterChange">搜索</el-button>
-          </div>
-
-          <el-table :data="filteredTasks" stripe border size="small">
-            <el-table-column prop="title" label="标题">
-              <template #default="{ row }">
-                <el-button type="primary" link @click="openTaskDetail(row)">{{ row.title }}</el-button>
-              </template>
-            </el-table-column>
-            <el-table-column label="状态" width="120">
-              <template #default="{ row }">
-                <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
-                <el-tag
-                  v-if="isTeamDependencyBlocked(row)"
-                  class="dependency-blocked-tag"
-                  type="warning"
-                  size="small"
-                  effect="plain"
-                >前置未完成</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="优先级" width="120">
-              <template #default="{ row }">
-                <el-tag :type="priorityTagType(row.priority)">{{ priorityLabel(row.priority) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="负责人" width="140">
-              <template #default="{ row }">
-                {{ getAssigneeName(row) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="截止时间" width="140">
-              <template #default="{ row }">
-                {{ formatDueDate(row.dueAt) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="更新时间" width="140">
-              <template #default="{ row }">
-                {{ formatUpdatedAt(row.updatedAt) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="280">
-              <template #default="{ row }">
+          <el-tabs v-model="activeTab" @tab-change="handleTabChange">
+            <el-tab-pane label="团队任务" name="tasks">
+              <div class="panel-header">
+                <div>
+                  <p class="panel-subtitle">{{ filteredTasks.length }} 个任务</p>
+                </div>
                 <el-button
                   v-if="['Admin', 'Owner'].includes(currentUserRole)"
                   type="primary"
                   size="small"
-                  @click="openTaskDialog(row)"
-                >编辑</el-button>
-                <el-button
-                  v-if="['Admin', 'Owner'].includes(currentUserRole)"
-                  type="danger"
-                  size="small"
-                  @click="confirmDeleteTask(row)"
-                >删除</el-button>
-                <el-button
-                  v-if="canUpdateStatus(row) && row.status !== 'DONE'"
-                  type="success"
-                  size="small"
-                  @click="completeTask(row)"
-                >完成</el-button>
-                <el-button
-                  v-if="canUpdateStatus(row) && row.status === 'DONE'"
-                  size="small"
-                  @click="changeTaskStatus(row)"
-                >重新开始</el-button>
-                <el-button
-                  v-if="canUpdateStatus(row) && row.status === 'TODO'"
-                  size="small"
-                  @click="changeTaskStatus(row)"
-                >开始</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
+                  @click="openTaskDialog(null)"
+                >创建任务</el-button>
+              </div>
 
-          <div v-if="tasks.length === 0" class="empty-state">暂无任务</div>
+              <div class="filter-bar">
+                <el-input
+                  v-model="filters.keyword"
+                  placeholder="搜索任务标题"
+                  clearable
+                  class="filter-keyword"
+                  @clear="handleFilterChange"
+                  @keyup.enter="handleFilterChange"
+                />
+                <el-select
+                  v-model="filters.status"
+                  placeholder="状态筛选"
+                  clearable
+                  @change="handleFilterChange"
+                >
+                  <el-option
+                    v-for="item in STATUS_OPTIONS"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
+                </el-select>
+                <el-select
+                  v-model="filters.priority"
+                  placeholder="优先级筛选"
+                  clearable
+                  @change="handleFilterChange"
+                >
+                  <el-option
+                    v-for="item in PRIORITY_OPTIONS"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
+                </el-select>
+                <el-button @click="handleFilterChange">搜索</el-button>
+              </div>
+
+              <el-table :data="filteredTasks" stripe border size="small">
+                <el-table-column prop="title" label="标题">
+                  <template #default="{ row }">
+                    <el-button type="primary" link @click="openTaskDetail(row)">{{ row.title }}</el-button>
+                  </template>
+                </el-table-column>
+                <el-table-column label="状态" width="120">
+                  <template #default="{ row }">
+                    <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+                    <el-tag
+                      v-if="isTeamDependencyBlocked(row)"
+                      class="dependency-blocked-tag"
+                      type="warning"
+                      size="small"
+                      effect="plain"
+                    >前置未完成</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="优先级" width="120">
+                  <template #default="{ row }">
+                    <el-tag :type="priorityTagType(row.priority)">{{ priorityLabel(row.priority) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="负责人" width="140">
+                  <template #default="{ row }">
+                    <el-tag v-if="row.assigneeId == null" type="info" size="small">未分配</el-tag>
+                    <span v-else>{{ getAssigneeName(row) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="截止时间" width="140">
+                  <template #default="{ row }">
+                    {{ formatDueDate(row.dueAt) }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="更新时间" width="140">
+                  <template #default="{ row }">
+                    {{ formatUpdatedAt(row.updatedAt) }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="280">
+                  <template #default="{ row }">
+                    <el-button
+                      v-if="['Admin', 'Owner'].includes(currentUserRole)"
+                      type="primary"
+                      size="small"
+                      @click="openTaskDialog(row)"
+                    >编辑</el-button>
+                    <el-button
+                      v-if="['Admin', 'Owner'].includes(currentUserRole)"
+                      type="danger"
+                      size="small"
+                      @click="confirmDeleteTask(row)"
+                    >删除</el-button>
+                    <el-button
+                      v-if="canUpdateStatus(row) && row.status !== 'DONE'"
+                      type="success"
+                      size="small"
+                      @click="completeTask(row)"
+                    >完成</el-button>
+                    <el-button
+                      v-if="canUpdateStatus(row) && row.status === 'DONE'"
+                      size="small"
+                      @click="changeTaskStatus(row)"
+                    >重新开始</el-button>
+                    <el-button
+                      v-if="canUpdateStatus(row) && row.status === 'TODO'"
+                      size="small"
+                      @click="changeTaskStatus(row)"
+                    >开始</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+
+              <div v-if="tasks.length === 0" class="empty-state">暂无任务</div>
+            </el-tab-pane>
+
+            <el-tab-pane label="活动日志" name="activities">
+              <TeamActivityList :team-id="teamId" />
+            </el-tab-pane>
+          </el-tabs>
         </el-card>
       </el-col>
     </el-row>
 
-    <!-- Lab3：任务详情侧栏（含依赖面板） -->
+    <!-- 任务详情侧栏（含依赖面板） -->
     <el-drawer
       v-model="taskDetailVisible"
       :title="selectedTask?.title || '任务详情'"
@@ -220,16 +232,13 @@
       </template>
     </el-drawer>
 
-    <!--
-      Lab3 占位：团队空间扩展区
-      由 feature/frontend-team-lifecycle 替换为：
-        - 工具栏：离开团队 / 转让所有权 / 解散团队（按角色显隐）
-        - 活动日志 Tab（<TeamActivityList />）
-    -->
-    <div class="lab3-placeholder">
-      <!-- TODO: Lab3 - 团队生命周期工具栏 + 活动日志 Tab -->
-      Lab3 待实现：团队生命周期操作（离开 / 转让 / 解散）、活动日志
-    </div>
+    <TransferOwnerDialog
+      v-model:visible="showTransferDialog"
+      :team-id="teamId"
+      :team-name="currentTeam?.name || ''"
+      :members="members"
+      @done="onTransferDone"
+    />
 
     <TeamTaskEditDialog
       v-model:visible="taskDialogVisible"
@@ -283,6 +292,8 @@ import { teamTaskApi } from '@/api/teamTask'
 import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
 import MemberRoleDialog from '@/components/MemberRoleDialog.vue'
 import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
+import TransferOwnerDialog from '@/components/TransferOwnerDialog.vue'
+import TeamActivityList from '@/components/TeamActivityList.vue'
 import { shouldShowNetworkError } from '@/utils/requestError'
 import {
   statusLabel,
@@ -318,6 +329,10 @@ const taskDetailVisible = ref(false)
 const memberFormRef = ref(null)
 const memberForm = reactive({ username: '' })
 
+const showTransferDialog = ref(false)
+
+const activeTab = ref('tasks')
+
 const filters = reactive({
   keyword: '',
   status: '',
@@ -344,7 +359,12 @@ const loadTeam = async () => {
     currentTeam.value = data
     currentUserRole.value = normalizeRole(data?.currentUserRole)
   } catch (error) {
-    ElMessage.error('团队信息加载失败')
+    if (error?.code === 60401 || error?.response?.status === 404) {
+      ElMessage.error('团队不存在或已被解散')
+      router.push('/teams')
+    } else {
+      ElMessage.error('团队信息加载失败')
+    }
   }
 }
 
@@ -440,7 +460,6 @@ const completeTask = async (task) => {
     if (shouldShowNetworkError(err)) {
       ElMessage.error('操作失败')
     }
-    // 60305（前置任务未完成）等业务错误已由请求拦截器显示
   }
 }
 
@@ -533,7 +552,54 @@ const filteredTasks = computed(() => {
 })
 
 const handleFilterChange = () => {
-  // 筛选条件变更，computed 会自动更新 filteredTasks
+}
+
+const handleTabChange = (tabName) => {
+  if (tabName === 'activities') {
+    teamStore.fetchActivities(teamId)
+  }
+}
+
+const confirmLeave = async () => {
+  try {
+    await ElMessageBox.confirm(
+      '确认离开此团队？离开后将无法访问团队资源。',
+      '离开团队',
+      { confirmButtonText: '确认离开', cancelButtonText: '取消', type: 'warning' }
+    )
+    await teamStore.leaveTeam(teamId)
+    ElMessage.success('已成功离开团队')
+    router.push('/teams')
+  } catch (error) {
+    if (error !== 'cancel') {
+      if (error?.code === 60308) {
+        ElMessage.error('Owner 不能直接离开，请先转让所有权')
+      } else {
+        ElMessage.error('操作失败')
+      }
+    }
+  }
+}
+
+const confirmDissolve = async () => {
+  try {
+    await ElMessageBox.confirm(
+      '确认解散此团队？此操作将永久删除团队及所有相关数据，不可撤销！',
+      '解散团队',
+      { confirmButtonText: '确认解散', cancelButtonText: '取消', type: 'error' }
+    )
+    await teamStore.dissolveTeam(teamId)
+    ElMessage.success('团队已解散')
+    router.push('/teams')
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('操作失败')
+    }
+  }
+}
+
+const onTransferDone = async () => {
+  await reloadAll()
 }
 </script>
 
@@ -556,22 +622,17 @@ const handleFilterChange = () => {
   color: #cbd5e1;
 }
 
-/* Lab3 占位区样式（承接分支替换后可删除） */
-.lab3-placeholder {
-  margin-top: 16px;
-  padding: 12px 16px;
-  border: 1px dashed #475569;
-  border-radius: 6px;
-  color: #94a3b8;
-  font-size: 13px;
-  background: rgba(148, 163, 184, 0.06);
-}
-
 .page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
+}
+
+.page-header__actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
 .page-header__title {
@@ -623,5 +684,17 @@ const handleFilterChange = () => {
 
 .dependency-blocked-tag {
   margin-left: 6px;
+}
+
+:deep(.el-tabs__item) {
+  color: #94a3b8;
+}
+
+:deep(.el-tabs__item.is-active) {
+  color: #48a6ff;
+}
+
+:deep(.el-tabs__nav-wrap::after) {
+  background-color: #1f2937;
 }
 </style>
