@@ -6,6 +6,7 @@
   import com.example.lab1.entity.TeamTask;
   import com.example.lab1.exception.BusinessException;
   import com.example.lab1.repository.TeamMemberRepository;
+  import com.example.lab1.repository.TeamRepository;
   import com.example.lab1.repository.TeamTaskRepository;
   import com.example.lab1.service.TeamPermissionService;
 
@@ -27,11 +28,15 @@
   @Service
   public class TeamPermissionServiceImpl implements TeamPermissionService {
 
+      private final TeamRepository teamRepository;
       private final TeamMemberRepository teamMemberRepository;
       private final TeamTaskRepository teamTaskRepository;
 
       public TeamPermissionServiceImpl(
-              TeamMemberRepository teamMemberRepository, TeamTaskRepository teamTaskRepository) {
+              TeamRepository teamRepository,
+              TeamMemberRepository teamMemberRepository,
+              TeamTaskRepository teamTaskRepository) {
+          this.teamRepository = teamRepository;
           this.teamMemberRepository = teamMemberRepository;
           this.teamTaskRepository = teamTaskRepository;
       }
@@ -39,6 +44,10 @@
       /** {@inheritDoc} */
       @Override
       public TeamMember requireMembership(long teamId, long userId) {
+          // 先检查团队是否存在，解散后应返回 404 而非 403
+          if (!teamRepository.existsById(teamId)) {
+              throw new BusinessException(ErrorCode.TEAM_NOT_FOUND, "团队不存在");
+          }
           return teamMemberRepository.findByTeamIdAndUserId(teamId, userId)
                   .orElseThrow(() -> new BusinessException(
                           ErrorCode.NOT_TEAM_MEMBER,
