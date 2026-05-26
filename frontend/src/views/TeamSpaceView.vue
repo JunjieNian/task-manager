@@ -282,7 +282,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTeamStore } from '@/stores/team'
@@ -310,7 +310,7 @@ const router = useRouter()
 const teamStore = useTeamStore()
 const authStore = useAuthStore()
 const dependencyStore = useDependencyStore()
-const teamId = String(route.params.id || '')
+const teamId = computed(() => String(route.params.id || ''))
 const currentUserId = computed(() => authStore.userInfo?.id)
 
 const currentTeam = ref(null)
@@ -356,7 +356,7 @@ const roleTagType = (role) => {
 
 const loadTeam = async () => {
   try {
-    const data = await teamStore.fetchTeamDetail(teamId)
+    const data = await teamStore.fetchTeamDetail(teamId.value)
     currentTeam.value = data
     currentUserRole.value = normalizeRole(data?.currentUserRole)
   } catch (error) {
@@ -371,7 +371,7 @@ const loadTeam = async () => {
 
 const fetchMembers = async () => {
   try {
-    members.value = await teamStore.fetchMembers(teamId)
+    members.value = await teamStore.fetchMembers(teamId.value)
   } catch (error) {
     ElMessage.error('成员列表加载失败')
   }
@@ -379,7 +379,7 @@ const fetchMembers = async () => {
 
 const fetchTasks = async () => {
   try {
-    const res = await teamTaskApi.list(teamId)
+    const res = await teamTaskApi.list(teamId.value)
     tasks.value = res.data || []
     await loadTeamDependencyBadges()
     openTaskFromRouteQuery()
@@ -392,7 +392,7 @@ const fetchTasks = async () => {
 const loadTeamDependencyBadges = async () => {
   await Promise.all(tasks.value.map(async (task) => {
     try {
-      await dependencyStore.fetchTeam(teamId, task.id)
+      await dependencyStore.fetchTeam(teamId.value, task.id)
     } catch {
       // 单个任务依赖加载失败不阻塞团队任务列表展示
     }
@@ -400,6 +400,7 @@ const loadTeamDependencyBadges = async () => {
 }
 
 const reloadAll = async () => {
+  if (!teamId.value) return
   loading.value = true
   try {
     await loadTeam()
@@ -414,6 +415,24 @@ const reloadAll = async () => {
 
 onMounted(reloadAll)
 
+watch(
+  () => route.params.id,
+  (newTeamId, oldTeamId) => {
+    if (!newTeamId || newTeamId === oldTeamId) return
+    selectedTask.value = null
+    taskDetailVisible.value = false
+    void reloadAll()
+  }
+)
+
+watch(
+  () => [route.query.taskId, route.query.panel, tasks.value.length],
+  () => {
+    if (!tasks.value.length) return
+    void openTaskFromRouteQuery()
+  }
+)
+
 const showAddMemberDialog = () => {
   memberForm.username = ''
   memberDialogVisible.value = true
@@ -423,7 +442,7 @@ const submitAddMember = async () => {
   try {
     await memberFormRef.value.validate()
     memberLoading.value = true
-    await teamStore.addMember(teamId, { username: memberForm.username })
+    await teamStore.addMember(teamId.value, { username: memberForm.username })
     ElMessage.success('成员添加成功')
     memberDialogVisible.value = false
     await fetchMembers()
@@ -460,7 +479,7 @@ const openTaskFromRouteQuery = async () => {
   openTaskDetail(matchedTask)
 
   if (route.query.panel === 'dependency') {
-    await router.replace({ name: 'TeamSpace', params: { id: teamId } })
+    await router.replace({ name: 'TeamSpace', params: { id: teamId.value } })
   }
 }
 
@@ -470,7 +489,7 @@ const handleDependencyChanged = async () => {
 
 const completeTask = async (task) => {
   try {
-    await teamTaskApi.patchStatus(teamId, task.id, { status: 'DONE' })
+    await teamTaskApi.patchStatus(teamId.value, task.id, { status: 'DONE' })
     ElMessage.success('任务已完成')
     await fetchTasks()
   } catch (err) {
@@ -487,7 +506,7 @@ const confirmRemoveMember = async (member) => {
       '移除成员',
       { confirmButtonText: '确认移除', cancelButtonText: '取消', type: 'warning' }
     )
-    await teamApi.removeMember(teamId, member.userId)
+    await teamApi.removeMember(teamId.value, member.userId)
     ElMessage.success('成员已移除')
     await fetchMembers()
   } catch (error) {
@@ -509,7 +528,7 @@ const confirmDeleteTask = async (task) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await teamTaskApi.remove(teamId, task.id)
+    await teamTaskApi.remove(teamId.value, task.id)
     ElMessage.success('任务已删除')
     await fetchTasks()
   } catch (error) {
@@ -520,13 +539,11 @@ const confirmDeleteTask = async (task) => {
 }
 
 const canUpdateStatus = (task) => {
-  if (['Admin', 'Owner'].includes(currentUserRole.value)) return true
   return task.assigneeId === currentUserId.value
 }
 
 const isTeamDependencyBlocked = (task) => {
-  if (task.status === 'DONE') return false
-  const deps = dependencyStore.team[`${teamId}:${task.id}`] || []
+  const deps = dependencyStore.team[`${teamId.value}:${task.id}`] || []
   return deps.some(dep => dep.dependsOnStatus !== 'DONE')
 }
 
@@ -538,7 +555,7 @@ const changeTaskStatus = async (task) => {
         : task.status === 'IN_PROGRESS'
         ? 'DONE'
         : 'TODO'
-    await teamTaskApi.patchStatus(teamId, task.id, { status: nextStatus })
+    await teamTaskApi.patchStatus(teamId.value, task.id, { status: nextStatus })
     ElMessage.success('任务状态已更新')
     await fetchTasks()
   } catch (err) {
@@ -573,7 +590,7 @@ const handleFilterChange = () => {
 
 const handleTabChange = (tabName) => {
   if (tabName === 'activities') {
-    teamStore.fetchActivities(teamId)
+    teamStore.fetchActivities(teamId.value)
   }
 }
 
@@ -584,7 +601,7 @@ const confirmLeave = async () => {
       '离开团队',
       { confirmButtonText: '确认离开', cancelButtonText: '取消', type: 'warning' }
     )
-    await teamStore.leaveTeam(teamId)
+    await teamStore.leaveTeam(teamId.value)
     ElMessage.success('已成功离开团队')
     router.push('/teams')
   } catch (error) {
@@ -605,7 +622,7 @@ const confirmDissolve = async () => {
       '解散团队',
       { confirmButtonText: '确认解散', cancelButtonText: '取消', type: 'error' }
     )
-    await teamStore.dissolveTeam(teamId)
+    await teamStore.dissolveTeam(teamId.value)
     ElMessage.success('团队已解散')
     router.push('/teams')
   } catch (error) {

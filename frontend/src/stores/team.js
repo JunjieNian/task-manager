@@ -14,6 +14,10 @@ function normalizeTeam(team = {}) {
   }
 }
 
+function sameTeamId(left, right) {
+  return String(left) === String(right)
+}
+
 export const useTeamStore = defineStore('team', {
   state: () => ({
     teams: [],
@@ -101,8 +105,8 @@ export const useTeamStore = defineStore('team', {
     /** 成员主动离开团队 */
     async leaveTeam(teamId) {
       await teamApi.leave(teamId)
-      this.teams = this.teams.filter(t => t.id !== teamId)
-      if (this.currentTeam?.id === teamId) {
+      this.teams = this.teams.filter(t => !sameTeamId(t.id, teamId))
+      if (this.currentTeam && sameTeamId(this.currentTeam.id, teamId)) {
         this.currentTeam = null
         this.members = []
         this.activities = []
@@ -120,8 +124,8 @@ export const useTeamStore = defineStore('team', {
     /** Owner 解散团队 */
     async dissolveTeam(teamId) {
       await teamApi.dissolve(teamId)
-      this.teams = this.teams.filter(t => t.id !== teamId)
-      if (this.currentTeam?.id === teamId) {
+      this.teams = this.teams.filter(t => !sameTeamId(t.id, teamId))
+      if (this.currentTeam && sameTeamId(this.currentTeam.id, teamId)) {
         this.currentTeam = null
         this.members = []
         this.activities = []
