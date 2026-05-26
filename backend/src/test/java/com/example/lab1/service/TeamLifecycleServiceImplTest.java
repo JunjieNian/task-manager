@@ -1,31 +1,36 @@
 package com.example.lab1.service;
 
+import com.example.lab1.common.ErrorCode;
+import com.example.lab1.entity.Team;
+import com.example.lab1.entity.TeamMember;
+import com.example.lab1.entity.TeamRole;
+import com.example.lab1.entity.TeamTask;
+import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.TeamLifecycleServiceImpl;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
 /**
- * {@link TeamLifecycleServiceImpl} 单元测试空壳（Lab3 init 阶段）。
- * <p>
- * 由 {@code feature/backend-team-lifecycle} 分支负责补全：
- * <ul>
- *   <li>leaveTeam：Member/Admin 离队后任务 unassign + 写日志</li>
- *   <li>leaveTeam：Owner 走该入口 → {@code OWNER_CANNOT_LEAVE}</li>
- *   <li>removeMember：Owner 移除成员，等同 leave 副作用 + 角色校验</li>
- *   <li>transferOwner：成功转让，原 Owner 降 ADMIN，目标升 OWNER</li>
- *   <li>transferOwner：目标非 Admin → {@code TRANSFER_TARGET_NOT_ADMIN}</li>
- *   <li>transferOwner：自己转给自己 → 参数错误</li>
- *   <li>dissolveTeam：Owner 物理删团队，依赖 ON DELETE CASCADE</li>
- *   <li>dissolveTeam：非 Owner → {@code REQUIRE_OWNER}</li>
- * </ul>
+ * {@link TeamLifecycleServiceImpl} 单元测试。
+ * 覆盖 leaveTeam / removeMember / transferOwner / dissolveTeam 的正常与异常路径。
  */
 @ExtendWith(MockitoExtension.class)
 class TeamLifecycleServiceImplTest {
@@ -48,9 +53,201 @@ class TeamLifecycleServiceImplTest {
     @InjectMocks
     private TeamLifecycleServiceImpl teamLifecycleService;
 
+    // ==================== leaveTeam ====================
+
     @Test
-    @Disabled("TODO: Lab3 - feature/backend-team-lifecycle")
-    void placeholderForLifecycleRules() {
-        // 留待承接分支按 Javadoc 列表补全
+    void leaveTeam_AsMember_ShouldUnassignTasksAndDeleteMember() {
+        long teamId = 10L;
+        long userId = 2L;
+
+        TeamMember member = member(teamId, userId, TeamRole.MEMBER);
+        when(teamPermissionService.requireMembership(teamId, userId)).thenReturn(member);
+
+        TeamTask task = new TeamTask();
+        task.setId(100L);
+        task.setTeamId(teamId);
+        task.setAssigneeId(userId);
+        when(teamTaskRepository.findByTeamId(teamId)).thenReturn(List.of(task));
+
+        teamLifecycleService.leaveTeam(teamId, userId);
+
+        // 任务被 unassign
+        assertThat(task.getAssigneeId()).isNull();
+        // 成员被删除
+        verify(teamMemberRepository).delete(member);
+        // 活动日志写入
+        verify(activityLogService).record(eq(teamId), eq(userId), eq("MEMBER_LEFT"),
+                eq("MEMBER"), eq(userId), isNull());
+    }
+
+    @Test
+    void leaveTeam_AsOwner_ShouldThrowOwnerCannotLeave() {
+        long teamId = 10L;
+        long userId = 1L;
+
+        TeamMember owner = member(teamId, userId, TeamRole.OWNER);
+        when(teamPermissionService.requireMembership(teamId, userId)).thenReturn(owner);
+
+        assertThatThrownBy(() -> teamLifecycleService.leaveTeam(teamId, userId))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo(ErrorCode.OWNER_CANNOT_LEAVE);
+
+        verify(teamMemberRepository, never()).delete(any());
+        verify(activityLogService, never()).record(anyLong(), anyLong(), anyString(),
+                anyString(), any(), anyString());
+    }
+
+    // ==================== removeMember ====================
+
+    @Test
+    void removeMember_ByOwner_ShouldUnassignAndDeleteTarget() {
+        long teamId = 10L;
+        long ownerId = 1L;
+        long targetUserId = 2L;
+
+        TeamMember owner = member(teamId, ownerId, TeamRole.OWNER);
+        when(teamPermissionService.requireOwner(teamId, ownerId)).thenReturn(owner);
+
+        TeamMember target = member(teamId, targetUserId, TeamRole.MEMBER);
+        when(teamPermissionService.requireMembership(teamId, targetUserId)).thenReturn(target);
+
+        TeamTask task = new TeamTask();
+        task.setId(200L);
+        task.setTeamId(teamId);
+        task.setAssigneeId(targetUserId);
+        when(teamTaskRepository.findByTeamId(teamId)).thenReturn(List.of(task));
+
+        teamLifecycleService.removeMember(teamId, ownerId, targetUserId);
+
+        assertThat(task.getAssigneeId()).isNull();
+        verify(teamMemberRepository).delete(target);
+        verify(activityLogService).record(eq(teamId), eq(ownerId), eq("MEMBER_REMOVED"),
+                eq("MEMBER"), eq(targetUserId), isNull());
+    }
+
+    @Test
+    void removeMember_ByNonOwner_ShouldThrowRequireOwner() {
+        long teamId = 10L;
+        long notOwnerId = 2L;
+        long targetUserId = 3L;
+
+        when(teamPermissionService.requireOwner(teamId, notOwnerId))
+                .thenThrow(new BusinessException(ErrorCode.REQUIRE_OWNER, "需要拥有者权限"));
+
+        assertThatThrownBy(() -> teamLifecycleService.removeMember(teamId, notOwnerId, targetUserId))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo(ErrorCode.REQUIRE_OWNER);
+
+        verify(teamMemberRepository, never()).delete(any());
+    }
+
+    // ==================== transferOwner ====================
+
+    @Test
+    void transferOwner_ValidTarget_ShouldSwapRoles() {
+        long teamId = 10L;
+        long ownerId = 1L;
+        long newOwnerId = 2L;
+
+        TeamMember currentOwner = member(teamId, ownerId, TeamRole.OWNER);
+        when(teamPermissionService.requireOwner(teamId, ownerId)).thenReturn(currentOwner);
+
+        TeamMember target = member(teamId, newOwnerId, TeamRole.ADMIN);
+        when(teamMemberRepository.findByTeamIdAndUserId(teamId, newOwnerId))
+                .thenReturn(Optional.of(target));
+
+        teamLifecycleService.transferOwner(teamId, ownerId, newOwnerId);
+
+        // 角色互换
+        assertThat(currentOwner.getRole()).isEqualTo(TeamRole.ADMIN);
+        assertThat(target.getRole()).isEqualTo(TeamRole.OWNER);
+        verify(teamMemberRepository).save(currentOwner);
+        verify(teamMemberRepository).save(target);
+        verify(activityLogService).record(eq(teamId), eq(ownerId), eq("OWNER_TRANSFERRED"),
+                eq("TEAM"), eq(teamId), contains("\"newOwnerId\":" + newOwnerId));
+    }
+
+    @Test
+    void transferOwner_TargetNotAdmin_ShouldThrowTransferTargetNotAdmin() {
+        long teamId = 10L;
+        long ownerId = 1L;
+        long newOwnerId = 3L;
+
+        TeamMember currentOwner = member(teamId, ownerId, TeamRole.OWNER);
+        when(teamPermissionService.requireOwner(teamId, ownerId)).thenReturn(currentOwner);
+
+        TeamMember target = member(teamId, newOwnerId, TeamRole.MEMBER);
+        when(teamMemberRepository.findByTeamIdAndUserId(teamId, newOwnerId))
+                .thenReturn(Optional.of(target));
+
+        assertThatThrownBy(() -> teamLifecycleService.transferOwner(teamId, ownerId, newOwnerId))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo(ErrorCode.TRANSFER_TARGET_NOT_ADMIN);
+
+        verify(teamMemberRepository, never()).save(any());
+    }
+
+    @Test
+    void transferOwner_ToSelf_ShouldThrowParamError() {
+        long teamId = 10L;
+        long ownerId = 1L;
+
+        TeamMember currentOwner = member(teamId, ownerId, TeamRole.OWNER);
+        when(teamPermissionService.requireOwner(teamId, ownerId)).thenReturn(currentOwner);
+
+        assertThatThrownBy(() -> teamLifecycleService.transferOwner(teamId, ownerId, ownerId))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo(ErrorCode.PARAM_ERROR);
+
+        verify(teamMemberRepository, never()).save(any());
+    }
+
+    // ==================== dissolveTeam ====================
+
+    @Test
+    void dissolveTeam_ByOwner_ShouldLogThenDelete() {
+        long teamId = 10L;
+        long ownerId = 1L;
+
+        TeamMember owner = member(teamId, ownerId, TeamRole.OWNER);
+        when(teamPermissionService.requireOwner(teamId, ownerId)).thenReturn(owner);
+
+        teamLifecycleService.dissolveTeam(teamId, ownerId);
+
+        // 先写日志，再删团队
+        verify(activityLogService).record(eq(teamId), eq(ownerId), eq("TEAM_DISSOLVED"),
+                eq("TEAM"), eq(teamId), isNull());
+        verify(teamRepository).deleteById(teamId);
+    }
+
+    @Test
+    void dissolveTeam_ByNonOwner_ShouldThrowRequireOwner() {
+        long teamId = 10L;
+        long notOwnerId = 2L;
+
+        when(teamPermissionService.requireOwner(teamId, notOwnerId))
+                .thenThrow(new BusinessException(ErrorCode.REQUIRE_OWNER, "需要拥有者权限"));
+
+        assertThatThrownBy(() -> teamLifecycleService.dissolveTeam(teamId, notOwnerId))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo(ErrorCode.REQUIRE_OWNER);
+
+        verify(teamRepository, never()).deleteById(any());
+    }
+
+    // ==================== 辅助方法 ====================
+
+    private static TeamMember member(long teamId, long userId, TeamRole role) {
+        TeamMember m = new TeamMember();
+        m.setId(userId * 10 + teamId);
+        m.setTeamId(teamId);
+        m.setUserId(userId);
+        m.setRole(role);
+        return m;
     }
 }
