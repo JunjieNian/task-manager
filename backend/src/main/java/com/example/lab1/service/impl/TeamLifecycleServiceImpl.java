@@ -5,8 +5,10 @@ import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.exception.BusinessException;
+import com.example.lab1.repository.TeamActivityRepository;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamRepository;
+import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.ActivityLogService;
 import com.example.lab1.service.TeamLifecycleService;
@@ -31,6 +33,8 @@ public class TeamLifecycleServiceImpl implements TeamLifecycleService {
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
     private final TeamTaskRepository teamTaskRepository;
+    private final TeamTaskDependencyRepository teamTaskDependencyRepository;
+    private final TeamActivityRepository teamActivityRepository;
     private final TeamPermissionService teamPermissionService;
     private final ActivityLogService activityLogService;
 
@@ -38,11 +42,15 @@ public class TeamLifecycleServiceImpl implements TeamLifecycleService {
             TeamRepository teamRepository,
             TeamMemberRepository teamMemberRepository,
             TeamTaskRepository teamTaskRepository,
+            TeamTaskDependencyRepository teamTaskDependencyRepository,
+            TeamActivityRepository teamActivityRepository,
             TeamPermissionService teamPermissionService,
             ActivityLogService activityLogService) {
         this.teamRepository = teamRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.teamTaskRepository = teamTaskRepository;
+        this.teamTaskDependencyRepository = teamTaskDependencyRepository;
+        this.teamActivityRepository = teamActivityRepository;
         this.teamPermissionService = teamPermissionService;
         this.activityLogService = activityLogService;
     }
@@ -126,11 +134,14 @@ public class TeamLifecycleServiceImpl implements TeamLifecycleService {
         // 1. 校验调用者是 Owner
         teamPermissionService.requireOwner(teamId, ownerId);
 
-        // 2. 先写活动日志（因为删除团队后日志会被 CASCADE 清掉）
-        activityLogService.record(teamId, ownerId, "TEAM_DISSOLVED", "TEAM", teamId, null);
+        // 2. 按依赖顺序显式清理关联数据（JPA ddl-auto 不会生成 FK CASCADE）
+        //    顺序：依赖边 → 活动日志 → 任务 → 成员 → 团队
+        teamTaskDependencyRepository.deleteAllByTeamId(teamId);
+        teamActivityRepository.deleteAllByTeamId(teamId);
+        teamTaskRepository.deleteAllByTeamId(teamId);
+        teamMemberRepository.deleteAllByTeamId(teamId);
 
-        // 3. 物理删除团队，数据库外键 ON DELETE CASCADE 自动清理
-        //    team_members / team_tasks / team_task_dependencies / team_activities
+        // 3. 物理删除团队
         teamRepository.deleteById(teamId);
     }
 
