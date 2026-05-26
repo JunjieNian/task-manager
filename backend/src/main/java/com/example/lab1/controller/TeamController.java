@@ -11,7 +11,9 @@ import com.example.lab1.service.TeamLifecycleService;
 import com.example.lab1.service.TeamService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.Serializable;
@@ -25,6 +27,7 @@ import java.util.Map;
  * ...（Javadoc 保持不变）
  */
 @RestController
+@Validated
 @RequestMapping("/api/teams")
 public class TeamController {
 
@@ -60,7 +63,8 @@ public class TeamController {
 
     /** GET /api/teams/{teamId} */
     @GetMapping("/{teamId}")
-    public Result<TeamVO> getById(@PathVariable long teamId) {
+    public Result<TeamVO> getById(
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId) {
         long userId = currentUserIdProvider.currentUserId();
         TeamVO team = teamService.getTeam(userId, teamId);
         return Result.success(team);
@@ -68,7 +72,8 @@ public class TeamController {
 
     /** GET /api/teams/{teamId}/members */
     @GetMapping("/{teamId}/members")
-    public Result<ArrayList<TeamMemberVO>> listMembers(@PathVariable long teamId) {
+    public Result<ArrayList<TeamMemberVO>> listMembers(
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId) {
         long userId = currentUserIdProvider.currentUserId();
         List<TeamMemberVO> members = teamService.listMembers(userId, teamId);
         return Result.success(new ArrayList<>(members));
@@ -77,7 +82,7 @@ public class TeamController {
     /** POST /api/teams/{teamId}/members */
     @PostMapping("/{teamId}/members")
     public Result<Serializable> addMember(
-            @PathVariable long teamId,
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
             @Valid @RequestBody AddTeamMemberRequest request) {
         long userId = currentUserIdProvider.currentUserId();
         teamService.addMember(userId, teamId, request);
@@ -87,8 +92,8 @@ public class TeamController {
     /** PUT /api/teams/{teamId}/members/{userId}/role */
     @PutMapping("/{teamId}/members/{userId}/role")
     public Result<Serializable> updateMemberRole(
-            @PathVariable long teamId,
-            @PathVariable long userId,
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
+            @PathVariable @Positive(message = "用户 ID 必须为正整数") long userId,
             @Valid @RequestBody UpdateTeamMemberRoleRequest request) {
         long currentUserId = currentUserIdProvider.currentUserId();
         teamService.updateMemberRole(currentUserId, teamId, userId, request);
@@ -98,8 +103,8 @@ public class TeamController {
     /** DELETE /api/teams/{teamId}/members/{userId} */
     @DeleteMapping("/{teamId}/members/{userId}")
     public Result<Serializable> removeMember(
-            @PathVariable long teamId,
-            @PathVariable long userId) {
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
+            @PathVariable @Positive(message = "用户 ID 必须为正整数") long userId) {
         long currentUserId = currentUserIdProvider.currentUserId();
         // 委托给 TeamLifecycleService，统一处理 unassign + 日志
         teamLifecycleService.removeMember(teamId, currentUserId, userId);

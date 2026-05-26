@@ -214,7 +214,6 @@ async function loadDependencyBadges() {
 }
 
 function isDependencyBlocked(task) {
-  if (task.status === 'DONE') return false
   const deps = dependencyStore.personal[task.id] || []
   return deps.some(dep => dep.dependsOnStatus !== 'DONE')
 }

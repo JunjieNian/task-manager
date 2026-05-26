@@ -8,7 +8,9 @@ import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.TeamTaskService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.Serializable;
@@ -30,6 +32,7 @@ import java.util.LinkedHashMap;
  * <p>注意：PATCH status 与 PUT 是两个独立入口，不合并处理。
  */
 @RestController
+@Validated
 @RequestMapping("/api/teams/{teamId}/tasks")
 public class TeamTaskController {
 
@@ -43,14 +46,17 @@ public class TeamTaskController {
 
     /** GET /api/teams/{teamId}/tasks */
     @GetMapping
-    public Result<ArrayList<TeamTaskVO>> list(@PathVariable long teamId) {
+    public Result<ArrayList<TeamTaskVO>> list(
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId) {
         long userId = currentUserIdProvider.currentUserId();
         return Result.success(new ArrayList<>(teamTaskService.listTasks(userId, teamId)));
     }
 
     /** GET /api/teams/{teamId}/tasks/{taskId} */
     @GetMapping("/{taskId}")
-    public Result<TeamTaskVO> getById(@PathVariable long teamId, @PathVariable long taskId) {
+    public Result<TeamTaskVO> getById(
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long taskId) {
         long userId = currentUserIdProvider.currentUserId();
         return Result.success(teamTaskService.getTask(userId, teamId, taskId));
     }
@@ -58,7 +64,7 @@ public class TeamTaskController {
     /** POST /api/teams/{teamId}/tasks */
     @PostMapping
     public Result<LinkedHashMap<String, Long>> create(
-            @PathVariable long teamId,
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
             @Valid @RequestBody TeamTaskRequest request) {
         long userId = currentUserIdProvider.currentUserId();
         long newId = teamTaskService.createTask(userId, teamId, request);
@@ -70,8 +76,8 @@ public class TeamTaskController {
     /** PUT /api/teams/{teamId}/tasks/{taskId} */
     @PutMapping("/{taskId}")
     public Result<Serializable> update(
-            @PathVariable long teamId,
-            @PathVariable long taskId,
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long taskId,
             @Valid @RequestBody TeamTaskRequest request) {
         long userId = currentUserIdProvider.currentUserId();
         teamTaskService.updateTask(userId, teamId, taskId, request);
@@ -81,8 +87,8 @@ public class TeamTaskController {
     /** PATCH /api/teams/{teamId}/tasks/{taskId}/status */
     @PatchMapping("/{taskId}/status")
     public Result<Serializable> patchStatus(
-            @PathVariable long teamId,
-            @PathVariable long taskId,
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long taskId,
             @Valid @RequestBody UpdateTeamTaskStatusRequest request) {
         long userId = currentUserIdProvider.currentUserId();
         teamTaskService.patchStatus(userId, teamId, taskId, request);
@@ -91,7 +97,9 @@ public class TeamTaskController {
 
     /** DELETE /api/teams/{teamId}/tasks/{taskId} */
     @DeleteMapping("/{taskId}")
-    public Result<Serializable> delete(@PathVariable long teamId, @PathVariable long taskId) {
+    public Result<Serializable> delete(
+            @PathVariable @Positive(message = "团队 ID 必须为正整数") long teamId,
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long taskId) {
         long userId = currentUserIdProvider.currentUserId();
         teamTaskService.deleteTask(userId, teamId, taskId);
         return Result.successWithoutData("删除成功");

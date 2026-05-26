@@ -16,6 +16,7 @@ import com.example.lab1.repository.PersonalTaskDependencyRepository;
 import com.example.lab1.repository.TaskRepository;
 import com.example.lab1.service.impl.PersonalTaskDependencyServiceImpl;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -143,6 +144,43 @@ class PersonalTaskDependencyServiceImplTest {
                             BusinessException.class,
                             () -> service.addDependency(USER_ID, TASK_A, TASK_B));
             assertEquals(ErrorCode.DEPENDENCY_NOT_SAME_SCOPE, ex.getCode());
+        }
+
+        @Test
+        void doneTask_cannotAddPendingPredecessor() {
+            Task doneTask = ownedTask(TASK_A);
+            doneTask.setStatus(Task.Status.DONE);
+            when(taskRepository.findByIdAndUserId(TASK_A, USER_ID))
+                    .thenReturn(Optional.of(doneTask));
+            when(taskRepository.findByIdAndUserId(TASK_B, USER_ID))
+                    .thenReturn(Optional.of(ownedTask(TASK_B)));
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> service.addDependency(USER_ID, TASK_A, TASK_B));
+            assertEquals(ErrorCode.BLOCKED_BY_DEPENDENCY, ex.getCode());
+        }
+
+        @Test
+        void duplicateInsertRace_translatesToConflict() {
+            when(taskRepository.findByIdAndUserId(TASK_A, USER_ID))
+                    .thenReturn(Optional.of(ownedTask(TASK_A)));
+            Task donePredecessor = ownedTask(TASK_B);
+            donePredecessor.setStatus(Task.Status.DONE);
+            when(taskRepository.findByIdAndUserId(TASK_B, USER_ID))
+                    .thenReturn(Optional.of(donePredecessor));
+            when(dependencyRepository.findByTaskIdAndDependsOnTaskId(TASK_A, TASK_B))
+                    .thenReturn(Optional.empty());
+            when(dependencyRepository.findAll()).thenReturn(List.of());
+            when(dependencyRepository.save(any(PersonalTaskDependency.class)))
+                    .thenThrow(new DataIntegrityViolationException("duplicate"));
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> service.addDependency(USER_ID, TASK_A, TASK_B));
+            assertEquals(ErrorCode.CONFLICT, ex.getCode());
         }
     }
 

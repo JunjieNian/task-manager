@@ -99,10 +99,10 @@ class PersonalTaskDependencyControllerRobustnessRedLightTest {
     }
 
     @Test
-    @Disabled("红灯：路径 taskId 非正数时的校验依赖 @Positive + @Validated，当前 Controller 未启用")
     void invalidPathTaskId_returnsParamError() throws Exception {
         when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
         mockMvc.perform(post("/api/tasks/0/dependencies"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR));
     }
 }

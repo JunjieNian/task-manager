@@ -7,7 +7,9 @@ import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.PersonalTaskDependencyService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +29,7 @@ import java.util.LinkedHashMap;
  * {@link PersonalTaskDependencyService} 按任务所有者校验。
  */
 @RestController
+@Validated
 @RequestMapping("/api/tasks/{taskId}/dependencies")
 public class PersonalTaskDependencyController {
 
@@ -46,7 +49,8 @@ public class PersonalTaskDependencyController {
      * @param taskId 后继（依赖方）个人任务 ID
      */
     @GetMapping
-    public Result<ArrayList<PersonalDependencyVO>> list(@PathVariable long taskId) {
+    public Result<ArrayList<PersonalDependencyVO>> list(
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long taskId) {
         long userId = currentUserIdProvider.currentUserId();
         return Result.success(new ArrayList<>(dependencyService.listDependencies(userId, taskId)));
     }
@@ -60,7 +64,7 @@ public class PersonalTaskDependencyController {
      */
     @PostMapping
     public Result<LinkedHashMap<String, Long>> add(
-            @PathVariable long taskId,
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long taskId,
             @Valid @RequestBody AddDependencyRequest request) {
         long userId = currentUserIdProvider.currentUserId();
         long newId =
@@ -78,7 +82,8 @@ public class PersonalTaskDependencyController {
      */
     @DeleteMapping("/{dependsOnTaskId}")
     public Result<Serializable> remove(
-            @PathVariable long taskId, @PathVariable long dependsOnTaskId) {
+            @PathVariable @Positive(message = "任务 ID 必须为正整数") long taskId,
+            @PathVariable @Positive(message = "前置任务 ID 必须为正整数") long dependsOnTaskId) {
         long userId = currentUserIdProvider.currentUserId();
         dependencyService.removeDependency(userId, taskId, dependsOnTaskId);
         return Result.successWithoutData("依赖删除成功");
