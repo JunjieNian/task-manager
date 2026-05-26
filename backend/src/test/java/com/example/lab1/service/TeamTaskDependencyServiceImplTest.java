@@ -17,6 +17,7 @@ import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.TeamTaskDependencyServiceImpl;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -106,6 +107,46 @@ class TeamTaskDependencyServiceImplTest {
 
             assertEquals(
                     ErrorCode.DEPENDENCY_CYCLE,
+                    assertThrows(
+                                    BusinessException.class,
+                                    () -> service.addDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B))
+                            .getCode());
+        }
+
+        @Test
+        void doneTask_cannotAddPendingPredecessor() {
+            TeamTask doneTask = teamTask(TASK_A, TEAM_ID);
+            doneTask.setStatus(TeamTask.Status.DONE);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(doneTask));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_B, TEAM_ID)));
+
+            assertEquals(
+                    ErrorCode.BLOCKED_BY_DEPENDENCY,
+                    assertThrows(
+                                    BusinessException.class,
+                                    () -> service.addDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B))
+                            .getCode());
+        }
+
+        @Test
+        void duplicateInsertRace_translatesToConflict() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+            TeamTask doneTask = teamTask(TASK_B, TEAM_ID);
+            doneTask.setStatus(TeamTask.Status.DONE);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(doneTask));
+            when(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
+                            TEAM_ID, TASK_A, TASK_B))
+                    .thenReturn(Optional.empty());
+            when(dependencyRepository.findByTeamId(TEAM_ID)).thenReturn(List.of());
+            when(dependencyRepository.save(any(TeamTaskDependency.class)))
+                    .thenThrow(new DataIntegrityViolationException("duplicate"));
+
+            assertEquals(
+                    ErrorCode.CONFLICT,
                     assertThrows(
                                     BusinessException.class,
                                     () -> service.addDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B))
