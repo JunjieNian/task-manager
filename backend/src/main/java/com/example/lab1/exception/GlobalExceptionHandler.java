@@ -5,12 +5,15 @@ import com.example.lab1.common.Result;
 
 import io.jsonwebtoken.JwtException;
 
+import jakarta.validation.ConstraintViolationException;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -84,6 +87,48 @@ public class GlobalExceptionHandler {
         for (FieldError fe : ex.getBindingResult().getFieldErrors()) {
             details.put(fe.getField(), fe.getDefaultMessage());
         }
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.error(ErrorCode.PARAM_ERROR, "参数校验失败", details));
+    }
+
+    /**
+     * 方法参数校验失败（如 {@code @PathVariable @Positive}）。
+     */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<Result<LinkedHashMap<String, String>>> handleConstraintViolation(
+            ConstraintViolationException ex) {
+        LinkedHashMap<String, String> details = new LinkedHashMap<>();
+        ex.getConstraintViolations()
+                .forEach(
+                        violation ->
+                                details.put(
+                                        violation.getPropertyPath().toString(),
+                                        violation.getMessage()));
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.error(ErrorCode.PARAM_ERROR, "参数校验失败", details));
+    }
+
+    /**
+     * Spring MVC 方法参数校验失败（如 {@code @PathVariable @Positive}）。
+     */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<Result<LinkedHashMap<String, String>>> handleHandlerMethodValidation(
+            HandlerMethodValidationException ex) {
+        LinkedHashMap<String, String> details = new LinkedHashMap<>();
+        ex.getAllValidationResults()
+                .forEach(
+                        result -> {
+                            String parameterName = result.getMethodParameter().getParameterName();
+                            result.getResolvableErrors()
+                                    .forEach(
+                                            error ->
+                                                    details.put(
+                                                            parameterName != null
+                                                                    ? parameterName
+                                                                    : result.getMethodParameter()
+                                                                            .toString(),
+                                                            error.getDefaultMessage()));
+                        });
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(Result.error(ErrorCode.PARAM_ERROR, "参数校验失败", details));
     }

@@ -11,6 +11,7 @@ import com.example.lab1.repository.TaskRepository;
 import com.example.lab1.service.PersonalTaskDependencyService;
 import com.example.lab1.service.util.DependencyGraphChecker;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,8 +49,9 @@ public class PersonalTaskDependencyServiceImpl implements PersonalTaskDependency
     @Override
     @Transactional
     public long addDependency(long userId, long taskId, long dependsOnTaskId) {
-        requireOwnedTask(userId, taskId);
-        requireOwnedDependsOnTask(userId, dependsOnTaskId);
+        Task task = requireOwnedTask(userId, taskId);
+        Task dependsOnTask = requireOwnedDependsOnTask(userId, dependsOnTaskId);
+        validateSuccessorState(task, dependsOnTask);
 
         if (dependencyRepository
                 .findByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId)
@@ -65,7 +67,11 @@ public class PersonalTaskDependencyServiceImpl implements PersonalTaskDependency
         PersonalTaskDependency edge = new PersonalTaskDependency();
         edge.setTaskId(taskId);
         edge.setDependsOnTaskId(dependsOnTaskId);
-        return dependencyRepository.save(edge).getId();
+        try {
+            return dependencyRepository.save(edge).getId();
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该依赖关系已存在");
+        }
     }
 
     @Override
@@ -116,15 +122,23 @@ public class PersonalTaskDependencyServiceImpl implements PersonalTaskDependency
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "任务不存在"));
     }
 
-    private void requireOwnedDependsOnTask(long userId, long dependsOnTaskId) {
-        if (taskRepository.findByIdAndUserId(dependsOnTaskId, userId).isPresent()) {
-            return;
+    private Task requireOwnedDependsOnTask(long userId, long dependsOnTaskId) {
+        var ownedTask = taskRepository.findByIdAndUserId(dependsOnTaskId, userId);
+        if (ownedTask.isPresent()) {
+            return ownedTask.get();
         }
         if (taskRepository.findById(dependsOnTaskId).isPresent()) {
             throw new BusinessException(
                     ErrorCode.DEPENDENCY_NOT_SAME_SCOPE, "不能依赖其他用户的任务");
         }
         throw new BusinessException(ErrorCode.NOT_FOUND, "任务不存在");
+    }
+
+    private static void validateSuccessorState(Task task, Task dependsOnTask) {
+        if (task.getStatus() == Task.Status.DONE && dependsOnTask.getStatus() != Task.Status.DONE) {
+            throw new BusinessException(
+                    ErrorCode.BLOCKED_BY_DEPENDENCY, "已完成任务不能添加未完成的前置任务");
+        }
     }
 
     private Task requirePredecessorTask(long userId, long dependsOnTaskId) {

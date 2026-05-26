@@ -134,13 +134,13 @@ class TeamTaskDependencyControllerRobustnessRedLightTest {
     }
 
     @Test
-    @Disabled("红灯：路径 teamId/taskId 非正数校验依赖 @Validated，当前 Controller 未启用")
     void invalidPathIds_returnsParamError() throws Exception {
         when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
         mockMvc.perform(
                         post("/api/teams/0/tasks/0/dependencies")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"dependsOnTaskId\": 1}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR));
     }
 }
