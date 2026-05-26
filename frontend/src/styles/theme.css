@@ -221,6 +221,26 @@ body {
   box-shadow: var(--shadow-md);
 }
 
+.el-drawer {
+  --el-drawer-bg-color: rgba(14, 22, 48, 0.98);
+  background: rgba(14, 22, 48, 0.98) !important;
+  color: var(--text) !important;
+  box-shadow: var(--shadow-md);
+  border-left: 1px solid var(--border);
+}
+
+.el-drawer__header {
+  margin-bottom: 0 !important;
+  padding-bottom: 16px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text) !important;
+}
+
+.el-drawer__body {
+  background: transparent;
+  color: var(--text);
+}
+
 .el-overlay-dialog {
   backdrop-filter: blur(4px);
 }

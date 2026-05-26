@@ -32,6 +32,11 @@ public interface TeamTaskDependencyRepository
     Optional<TeamTaskDependency> findByTeamIdAndTaskIdAndDependsOnTaskId(
             Long teamId, Long taskId, Long dependsOnTaskId);
 
+    /** 删除指定团队的全部依赖边，团队解散时使用。 */
+    @Modifying
+    @Query("delete from TeamTaskDependency d where d.teamId = :teamId")
+    void deleteAllByTeamId(@Param("teamId") Long teamId);
+
     /**
      * 删除与 {@code taskId} 相关的所有依赖（无论作为前置或后继），
      * 在删除任务前由 Service 层显式调用以写活动日志或返回受影响计数。

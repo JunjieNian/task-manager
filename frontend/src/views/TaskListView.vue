@@ -97,9 +97,16 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="操作" width="180" align="center" fixed="right">
+      <el-table-column label="操作" width="240" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" @click="handleEdit(row)">编辑</el-button>
+          <el-button size="small" @click="openDependencyDrawer(row)">依赖</el-button>
+          <el-button
+            size="small"
+            :type="row.status === 'DONE' ? 'info' : 'success'"
+            @click="handleQuickStatus(row)"
+          >
+            {{ row.status === 'DONE' ? '重新开始' : '完成' }}
+          </el-button>
           <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -117,17 +124,33 @@
         @current-change="loadTasks"
       />
     </div>
+
+    <el-drawer
+      v-model="dependencyDrawerVisible"
+      :title="dependencyDrawerTitle || '任务依赖'"
+      size="440px"
+      direction="rtl"
+    >
+      <TaskDependencyPanel
+        v-if="selectedDependencyTaskId != null"
+        scope="personal"
+        :task-id="selectedDependencyTaskId"
+        :editable="true"
+        @changed="handleDependencyChanged"
+      />
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
-import { reactive, onMounted } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useTaskStore } from '@/stores/task'
 import { useDependencyStore } from '@/stores/dependency'
 import { formatDateTime } from '@/utils/date'
 import { shouldShowNetworkError } from '@/utils/requestError'
+import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
 import {
   STATUS_OPTIONS,
   PRIORITY_OPTIONS,
@@ -153,6 +176,10 @@ const pagination = reactive({
   page: 1,
   pageSize: DEFAULT_PAGE_SIZE
 })
+
+const dependencyDrawerVisible = ref(false)
+const selectedDependencyTaskId = ref(null)
+const dependencyDrawerTitle = ref('')
 
 /** 加载任务列表，合并筛选条件和分页参数 */
 async function loadTasks() {
@@ -202,8 +229,32 @@ function handleCreate() {
   router.push('/tasks/create')
 }
 
-function handleEdit(row) {
-  router.push(`/tasks/${row.id}/edit`)
+function openDependencyDrawer(row) {
+  selectedDependencyTaskId.value = row.id
+  dependencyDrawerTitle.value = row.title
+  dependencyDrawerVisible.value = true
+}
+
+async function handleDependencyChanged() {
+  await loadDependencyBadges()
+}
+
+async function handleQuickStatus(row) {
+  const targetStatus = row.status === 'DONE' ? 'TODO' : 'DONE'
+  const successMessage = targetStatus === 'DONE' ? '任务已完成' : '任务已重新开始'
+
+  try {
+    const res = await taskStore.changeTaskStatus(row, targetStatus)
+    if (res.code === 0) {
+      ElMessage.success(successMessage)
+      await loadTasks()
+    }
+  } catch (err) {
+    if (shouldShowNetworkError(err)) {
+      console.error('[TaskListView] handleQuickStatus', err)
+      ElMessage.error('网络异常，请稍后重试')
+    }
+  }
 }
 
 /** 删除任务，弹窗确认后调用接口 */

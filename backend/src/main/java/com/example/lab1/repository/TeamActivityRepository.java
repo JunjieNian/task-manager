@@ -6,6 +6,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
 import java.util.List;
 
 /**
@@ -20,4 +24,9 @@ public interface TeamActivityRepository extends JpaRepository<TeamActivity, Long
      */
     List<TeamActivity> findByTeamIdOrderByCreatedAtDescIdDesc(
             Long teamId, Pageable pageable);
+
+    /** 删除指定团队的全部活动日志，团队解散时使用。 */
+    @Modifying
+    @Query("delete from TeamActivity a where a.teamId = :teamId")
+    void deleteAllByTeamId(@Param("teamId") Long teamId);
 }

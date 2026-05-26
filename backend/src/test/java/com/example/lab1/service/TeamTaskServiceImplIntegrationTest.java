@@ -7,11 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
+import com.example.lab1.entity.Team;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
+import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.TeamPermissionServiceImpl;
@@ -46,15 +48,17 @@ import java.time.LocalDateTime;
 @DisplayName("TeamTaskServiceImpl 集成测试（H2 + 依赖 Service）")
 class TeamTaskServiceImplIntegrationTest {
 
-    private static final long TEAM_ID = 100L;
     private static final long ADMIN_ID = 1L;
     private static final long ASSIGNEE_ID = 2L;
+
+    private long teamId;
 
     @Autowired private TeamTaskServiceImpl teamTaskService;
     @Autowired private TeamTaskDependencyServiceImpl dependencyService;
     @Autowired private TeamTaskRepository teamTaskRepository;
     @Autowired private TeamTaskDependencyRepository dependencyRepository;
     @Autowired private TeamMemberRepository teamMemberRepository;
+    @Autowired private TeamRepository teamRepository;
 
     @MockBean private ActivityLogService activityLogService;
 
@@ -66,6 +70,11 @@ class TeamTaskServiceImplIntegrationTest {
         dependencyRepository.deleteAll();
         teamTaskRepository.deleteAll();
         teamMemberRepository.deleteAll();
+        teamRepository.deleteAll();
+
+        Team team = new Team();
+        team.setName("test-team");
+        teamId = teamRepository.save(team).getId();
 
         saveMember(ADMIN_ID, TeamRole.ADMIN);
         saveMember(ASSIGNEE_ID, TeamRole.MEMBER);
@@ -80,19 +89,19 @@ class TeamTaskServiceImplIntegrationTest {
 
         @Test
         void admin_blocksDoneUntilPredecessorComplete() {
-            dependencyService.addDependency(ADMIN_ID, TEAM_ID, taskA, taskB);
+            dependencyService.addDependency(ADMIN_ID, teamId, taskA, taskB);
 
             BusinessException blocked =
                     assertThrows(
                             BusinessException.class,
-                            () -> teamTaskService.updateTask(ADMIN_ID, TEAM_ID, taskA, doneRequest()));
+                            () -> teamTaskService.updateTask(ADMIN_ID, teamId, taskA, doneRequest()));
             assertEquals(ErrorCode.BLOCKED_BY_DEPENDENCY, blocked.getCode());
 
             TeamTask predecessor = teamTaskRepository.findById(taskB).orElseThrow();
             predecessor.setStatus(TeamTask.Status.DONE);
             teamTaskRepository.save(predecessor);
 
-            teamTaskService.updateTask(ADMIN_ID, TEAM_ID, taskA, doneRequest());
+            teamTaskService.updateTask(ADMIN_ID, teamId, taskA, doneRequest());
 
             assertEquals(
                     TeamTask.Status.DONE,
@@ -106,20 +115,20 @@ class TeamTaskServiceImplIntegrationTest {
 
         @Test
         void assignee_blocksDoneUntilPredecessorComplete() {
-            dependencyService.addDependency(ADMIN_ID, TEAM_ID, taskA, taskB);
+            dependencyService.addDependency(ADMIN_ID, teamId, taskA, taskB);
 
             UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
             req.setStatus(TeamTask.Status.DONE);
 
             assertThrows(
                     BusinessException.class,
-                    () -> teamTaskService.patchStatus(ASSIGNEE_ID, TEAM_ID, taskA, req));
+                    () -> teamTaskService.patchStatus(ASSIGNEE_ID, teamId, taskA, req));
 
             TeamTask predecessor = teamTaskRepository.findById(taskB).orElseThrow();
             predecessor.setStatus(TeamTask.Status.DONE);
             teamTaskRepository.save(predecessor);
 
-            teamTaskService.patchStatus(ASSIGNEE_ID, TEAM_ID, taskA, req);
+            teamTaskService.patchStatus(ASSIGNEE_ID, teamId, taskA, req);
 
             assertEquals(
                     TeamTask.Status.DONE,
@@ -134,19 +143,19 @@ class TeamTaskServiceImplIntegrationTest {
         @Test
         void admin_clearsEdgesThenRemovesTask() {
             long taskC = teamTaskRepository.save(newTeamTask("集成-C", null)).getId();
-            dependencyService.addDependency(ADMIN_ID, TEAM_ID, taskA, taskB);
-            dependencyService.addDependency(ADMIN_ID, TEAM_ID, taskC, taskA);
+            dependencyService.addDependency(ADMIN_ID, teamId, taskA, taskB);
+            dependencyService.addDependency(ADMIN_ID, teamId, taskC, taskA);
 
-            teamTaskService.deleteTask(ADMIN_ID, TEAM_ID, taskA);
+            teamTaskService.deleteTask(ADMIN_ID, teamId, taskA);
 
             assertThat(teamTaskRepository.findById(taskA)).isEmpty();
-            assertThat(dependencyRepository.findByTeamIdAndTaskId(TEAM_ID, taskA)).isEmpty();
-            assertThat(dependencyRepository.findByTeamIdAndDependsOnTaskId(TEAM_ID, taskA))
+            assertThat(dependencyRepository.findByTeamIdAndTaskId(teamId, taskA)).isEmpty();
+            assertThat(dependencyRepository.findByTeamIdAndDependsOnTaskId(teamId, taskA))
                     .isEmpty();
 
             verify(activityLogService)
                     .record(
-                            eq(TEAM_ID),
+                            eq(teamId),
                             eq(ADMIN_ID),
                             eq("TASK_DELETED"),
                             eq("TEAM_TASK"),
@@ -158,7 +167,7 @@ class TeamTaskServiceImplIntegrationTest {
 
     private void saveMember(long userId, TeamRole role) {
         TeamMember member = new TeamMember();
-        member.setTeamId(TEAM_ID);
+        member.setTeamId(teamId);
         member.setUserId(userId);
         member.setRole(role);
         teamMemberRepository.save(member);
@@ -166,7 +175,7 @@ class TeamTaskServiceImplIntegrationTest {
 
     private TeamTask newTeamTask(String title, Long assigneeId) {
         TeamTask task = new TeamTask();
-        task.setTeamId(TEAM_ID);
+        task.setTeamId(teamId);
         task.setCreatorId(ADMIN_ID);
         task.setAssigneeId(assigneeId);
         task.setTitle(title);

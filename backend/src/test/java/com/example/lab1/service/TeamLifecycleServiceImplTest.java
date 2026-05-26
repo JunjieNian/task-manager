@@ -6,8 +6,10 @@ import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.exception.BusinessException;
+import com.example.lab1.repository.TeamActivityRepository;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamRepository;
+import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.TeamLifecycleServiceImpl;
 
@@ -43,6 +45,12 @@ class TeamLifecycleServiceImplTest {
 
     @Mock
     private TeamTaskRepository teamTaskRepository;
+
+    @Mock
+    private TeamTaskDependencyRepository teamTaskDependencyRepository;
+
+    @Mock
+    private TeamActivityRepository teamActivityRepository;
 
     @Mock
     private TeamPermissionService teamPermissionService;
@@ -209,7 +217,7 @@ class TeamLifecycleServiceImplTest {
     // ==================== dissolveTeam ====================
 
     @Test
-    void dissolveTeam_ByOwner_ShouldLogThenDelete() {
+    void dissolveTeam_ByOwner_ShouldCleanUpThenDelete() {
         long teamId = 10L;
         long ownerId = 1L;
 
@@ -218,9 +226,12 @@ class TeamLifecycleServiceImplTest {
 
         teamLifecycleService.dissolveTeam(teamId, ownerId);
 
-        // 先写日志，再删团队
-        verify(activityLogService).record(eq(teamId), eq(ownerId), eq("TEAM_DISSOLVED"),
-                eq("TEAM"), eq(teamId), isNull());
+        // 显式清理关联数据
+        verify(teamTaskDependencyRepository).deleteAllByTeamId(teamId);
+        verify(teamActivityRepository).deleteAllByTeamId(teamId);
+        verify(teamTaskRepository).deleteAllByTeamId(teamId);
+        verify(teamMemberRepository).deleteAllByTeamId(teamId);
+        // 最后删团队
         verify(teamRepository).deleteById(teamId);
     }
 

@@ -16,6 +16,7 @@ import com.example.lab1.controller.TeamTaskDependencyController;
 import com.example.lab1.dto.TaskRequest;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.entity.Task;
+import com.example.lab1.entity.Team;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
@@ -24,6 +25,7 @@ import com.example.lab1.exception.GlobalExceptionHandler;
 import com.example.lab1.repository.PersonalTaskDependencyRepository;
 import com.example.lab1.repository.TaskRepository;
 import com.example.lab1.repository.TeamMemberRepository;
+import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.security.CurrentUserIdProvider;
@@ -68,9 +70,10 @@ import java.time.LocalDateTime;
 class BackendTaskDependencyGlobalSmokeTest {
 
     private static final long PERSONAL_USER = 11L;
-    private static final long TEAM_ID = 100L;
     private static final long ADMIN_ID = 1L;
     private static final long MEMBER_ID = 2L;
+
+    private long teamId;
 
     @Autowired private PersonalTaskDependencyServiceImpl personalDependencyService;
     @Autowired private TeamTaskDependencyServiceImpl teamDependencyService;
@@ -81,6 +84,7 @@ class BackendTaskDependencyGlobalSmokeTest {
     @Autowired private TeamTaskRepository teamTaskRepository;
     @Autowired private TeamTaskDependencyRepository teamDependencyRepository;
     @Autowired private TeamMemberRepository teamMemberRepository;
+    @Autowired private TeamRepository teamRepository;
 
     @MockBean private CurrentUserIdProvider currentUserIdProvider;
     @MockBean private ActivityLogService activityLogService;
@@ -100,6 +104,11 @@ class BackendTaskDependencyGlobalSmokeTest {
         taskRepository.deleteAll();
         teamTaskRepository.deleteAll();
         teamMemberRepository.deleteAll();
+        teamRepository.deleteAll();
+
+        Team team = new Team();
+        team.setName("test-team");
+        teamId = teamRepository.save(team).getId();
 
         personalDependencyMvc =
                 MockMvcBuilders.standaloneSetup(
@@ -187,7 +196,7 @@ class BackendTaskDependencyGlobalSmokeTest {
                 .perform(
                         post(
                                         "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                        TEAM_ID,
+                                        teamId,
                                         teamA)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"dependsOnTaskId\": %d}".formatted(teamB)))
@@ -199,7 +208,7 @@ class BackendTaskDependencyGlobalSmokeTest {
                 .perform(
                         get(
                                 "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                TEAM_ID,
+                                teamId,
                                 teamA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1));
@@ -207,7 +216,7 @@ class BackendTaskDependencyGlobalSmokeTest {
         UpdateTeamTaskStatusRequest patchDone = new UpdateTeamTaskStatusRequest();
         patchDone.setStatus(TeamTask.Status.DONE);
         try {
-            teamTaskService.patchStatus(MEMBER_ID, TEAM_ID, teamA, patchDone);
+            teamTaskService.patchStatus(MEMBER_ID, teamId, teamA, patchDone);
         } catch (BusinessException ex) {
             assertThat(ex.getCode()).isEqualTo(ErrorCode.BLOCKED_BY_DEPENDENCY);
         }
@@ -215,19 +224,19 @@ class BackendTaskDependencyGlobalSmokeTest {
         TeamTask pred = teamTaskRepository.findById(teamB).orElseThrow();
         pred.setStatus(TeamTask.Status.DONE);
         teamTaskRepository.save(pred);
-        teamTaskService.patchStatus(MEMBER_ID, TEAM_ID, teamA, patchDone);
+        teamTaskService.patchStatus(MEMBER_ID, teamId, teamA, patchDone);
 
         when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
         long teamC = teamTaskRepository.save(teamTask("冒烟-团队-C", null)).getId();
-        teamDependencyService.addDependency(ADMIN_ID, TEAM_ID, teamC, teamA);
+        teamDependencyService.addDependency(ADMIN_ID, teamId, teamC, teamA);
 
-        teamTaskService.deleteTask(ADMIN_ID, TEAM_ID, teamA);
+        teamTaskService.deleteTask(ADMIN_ID, teamId, teamA);
 
         assertThat(teamTaskRepository.findById(teamA)).isEmpty();
-        assertThat(teamDependencyRepository.findByTeamIdAndTaskId(TEAM_ID, teamA)).isEmpty();
+        assertThat(teamDependencyRepository.findByTeamIdAndTaskId(teamId, teamA)).isEmpty();
         verify(activityLogService)
                 .record(
-                        eq(TEAM_ID),
+                        eq(teamId),
                         eq(ADMIN_ID),
                         eq("TASK_DELETED"),
                         eq("TEAM_TASK"),
@@ -238,7 +247,7 @@ class BackendTaskDependencyGlobalSmokeTest {
 
     private void saveMember(long userId, TeamRole role) {
         TeamMember member = new TeamMember();
-        member.setTeamId(TEAM_ID);
+        member.setTeamId(teamId);
         member.setUserId(userId);
         member.setRole(role);
         teamMemberRepository.save(member);
@@ -256,7 +265,7 @@ class BackendTaskDependencyGlobalSmokeTest {
 
     private TeamTask teamTask(String title, Long assigneeId) {
         TeamTask task = new TeamTask();
-        task.setTeamId(TEAM_ID);
+        task.setTeamId(teamId);
         task.setCreatorId(ADMIN_ID);
         task.setAssigneeId(assigneeId);
         task.setTitle(title);

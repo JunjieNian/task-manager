@@ -2,9 +2,19 @@
   <div class="task-detail-container">
     <div class="page-header">
       <el-button class="page-header__back" @click="router.push('/tasks')">返回列表</el-button>
-      <el-button type="primary" @click="router.push(`/tasks/${taskId}/edit`)">
-        编辑
-      </el-button>
+      <div class="page-header__actions">
+        <el-button
+          v-if="task"
+          :type="task.status === 'DONE' ? 'info' : 'success'"
+          :loading="statusLoading"
+          @click="handleQuickStatus"
+        >
+          {{ task.status === 'DONE' ? '重新开始' : '完成' }}
+        </el-button>
+        <el-button type="primary" @click="router.push(`/tasks/${taskId}/edit`)">
+          编辑
+        </el-button>
+      </div>
     </div>
 
     <el-card v-loading="taskStore.loading">
@@ -61,7 +71,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useTaskStore } from '@/stores/task'
@@ -76,6 +86,7 @@ const taskStore = useTaskStore()
 
 const taskId = computed(() => route.params.id)
 const task = computed(() => taskStore.currentTask)
+const statusLoading = ref(false)
 
 /** 页面挂载时根据路由参数加载任务详情 */
 onMounted(async () => {
@@ -88,6 +99,29 @@ onMounted(async () => {
     }
   }
 })
+
+async function handleQuickStatus() {
+  if (!task.value) return
+
+  const targetStatus = task.value.status === 'DONE' ? 'TODO' : 'DONE'
+  const successMessage = targetStatus === 'DONE' ? '任务已完成' : '任务已重新开始'
+
+  statusLoading.value = true
+  try {
+    const res = await taskStore.changeTaskStatus(task.value, targetStatus)
+    if (res.code === 0) {
+      ElMessage.success(successMessage)
+      await taskStore.fetchTask(taskId.value)
+    }
+  } catch (err) {
+    if (shouldShowNetworkError(err)) {
+      console.error('[TaskDetailView] handleQuickStatus', err)
+      ElMessage.error('网络异常，请稍后重试')
+    }
+  } finally {
+    statusLoading.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -102,6 +136,12 @@ onMounted(async () => {
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
+}
+
+.page-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .page-header__back {

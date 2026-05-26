@@ -24,6 +24,7 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -99,8 +100,8 @@ class TeamControllerWebTest {
     @Test
     void addMember_WhenNotOwner_ShouldReturn403() throws Exception {
         when(currentUserIdProvider.currentUserId()).thenReturn(2L);
-        when(teamService.addMember(eq(2L), eq(10L), any()))
-                .thenThrow(new BusinessException(ErrorCode.REQUIRE_OWNER, "需要拥有者权限"));
+        doThrow(new BusinessException(ErrorCode.REQUIRE_OWNER, "需要拥有者权限"))
+                .when(teamService).addMember(eq(2L), eq(10L), any());
 
         String body = "{\"userId\": 3, \"role\": \"MEMBER\"}";
 

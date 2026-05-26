@@ -14,6 +14,32 @@ export const useTaskStore = defineStore('task', () => {
   const currentTask = ref(null)
   const loading = ref(false)
 
+  function hasTaskUpdatePayload(task) {
+    return Boolean(task?.title && task?.status && task?.priority && task?.dueAt)
+  }
+
+  function buildTaskUpdatePayload(task, status = task.status) {
+    return {
+      title: task.title,
+      description: task.description || '',
+      status,
+      priority: task.priority,
+      dueAt: task.dueAt
+    }
+  }
+
+  function syncTaskStatus(taskId, status) {
+    tasks.value = tasks.value.map(task =>
+      Number(task.id) === Number(taskId)
+        ? { ...task, status }
+        : task
+    )
+
+    if (currentTask.value && Number(currentTask.value.id) === Number(taskId)) {
+      currentTask.value = { ...currentTask.value, status }
+    }
+  }
+
   /**
    * 获取任务列表（分页 + 筛选）
    * @param {Object} params - 查询参数，包括 page / pageSize / status / priority / keyword
@@ -73,6 +99,38 @@ export const useTaskStore = defineStore('task', () => {
   }
 
   /**
+   * 直接变更任务状态；个人任务后端仅提供完整更新接口，
+   * 因此前端先补齐当前任务字段，再提交 PUT。
+   * @param {number|Object} taskOrId - 任务 ID 或任务对象
+   * @param {string} status - 目标状态
+   */
+  async function changeTaskStatus(taskOrId, status) {
+    const taskId = typeof taskOrId === 'object'
+      ? (taskOrId.id ?? taskOrId.taskId)
+      : taskOrId
+
+    let taskSnapshot = typeof taskOrId === 'object' ? taskOrId : null
+    if (!hasTaskUpdatePayload(taskSnapshot)) {
+      const detailRes = await taskApi.get(taskId)
+      taskSnapshot = detailRes.data
+    }
+
+    const res = await taskApi.update(taskId, buildTaskUpdatePayload(taskSnapshot, status))
+    if (res.code === 0) {
+      syncTaskStatus(taskId, status)
+    }
+    return res
+  }
+
+  /**
+   * 一键完成任务。
+   * @param {number|Object} taskOrId - 任务 ID 或任务对象
+   */
+  async function completeTask(taskOrId) {
+    return changeTaskStatus(taskOrId, 'DONE')
+  }
+
+  /**
    * 删除任务
    * @param {number} id - 任务 ID
    */
@@ -90,6 +148,8 @@ export const useTaskStore = defineStore('task', () => {
     fetchTask,
     createTask,
     updateTask,
+    changeTaskStatus,
+    completeTask,
     deleteTask
   }
 })

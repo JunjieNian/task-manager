@@ -63,8 +63,16 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="150" align="center" fixed="right">
+        <el-table-column label="操作" width="280" align="center" fixed="right">
           <template #default="{ row }">
+            <el-button size="small" @click="goToTeamTaskDependencies(row)">依赖</el-button>
+            <el-button
+              size="small"
+              :type="row.status === 'DONE' ? 'info' : 'success'"
+              @click="handleTeamTaskQuickStatus(row)"
+            >
+              {{ row.status === 'DONE' ? '重新开始' : '完成' }}
+            </el-button>
             <el-button size="small" @click="goToTeam(row.teamId)">进入团队空间</el-button>
           </template>
         </el-table-column>
@@ -121,10 +129,17 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="180" align="center" fixed="right">
+          <el-table-column label="操作" width="240" align="center" fixed="right">
             <template #default="{ row }">
+              <el-button size="small" @click="openPersonalDependency(row)">依赖</el-button>
+              <el-button
+                size="small"
+                :type="row.status === 'DONE' ? 'info' : 'success'"
+                @click="handlePersonalTaskQuickStatus(row)"
+              >
+                {{ row.status === 'DONE' ? '重新开始' : '完成' }}
+              </el-button>
               <el-button size="small" @click="goToPersonalTask(row.id)">查看</el-button>
-              <el-button size="small" @click="goToPersonalTaskEdit(row.id)">编辑</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -146,15 +161,32 @@
         <el-button type="primary" @click="router.push('/tasks/create')">创建个人任务</el-button>
       </el-empty>
     </el-card>
+
+    <el-drawer
+      v-model="personalDependencyVisible"
+      :title="personalDependencyTitle || '任务依赖'"
+      size="440px"
+      direction="rtl"
+    >
+      <TaskDependencyPanel
+        v-if="personalDependencyTaskId != null"
+        scope="personal"
+        :task-id="personalDependencyTaskId"
+        :editable="true"
+        @changed="handlePersonalDependencyChanged"
+      />
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useMyTaskStore } from '@/stores/myTask'
 import { useTaskStore } from '@/stores/task'
+import { teamTaskApi } from '@/api/teamTask'
+import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
 import {
   DEFAULT_PAGE_SIZE,
   PAGE_SIZE_OPTIONS,
@@ -174,6 +206,10 @@ const pagination = reactive({
   page: 1,
   pageSize: DEFAULT_PAGE_SIZE
 })
+
+const personalDependencyVisible = ref(false)
+const personalDependencyTaskId = ref(null)
+const personalDependencyTitle = ref('')
 
 const summaryCards = computed(() => {
   const personalTasks = taskStore.tasks
@@ -230,12 +266,63 @@ function goToPersonalTask(taskId) {
   router.push({ name: 'TaskDetail', params: { id: taskId } })
 }
 
-function goToPersonalTaskEdit(taskId) {
-  router.push({ name: 'TaskEdit', params: { id: taskId } })
+function openPersonalDependency(task) {
+  personalDependencyTaskId.value = task.id
+  personalDependencyTitle.value = task.title
+  personalDependencyVisible.value = true
+}
+
+async function handlePersonalDependencyChanged() {
+  await loadPersonalTasks()
+}
+
+async function handlePersonalTaskQuickStatus(task) {
+  const targetStatus = task.status === 'DONE' ? 'TODO' : 'DONE'
+  const successMessage = targetStatus === 'DONE' ? '个人任务已完成' : '个人任务已重新开始'
+
+  try {
+    const res = await taskStore.changeTaskStatus(task, targetStatus)
+    if (res.code === 0) {
+      ElMessage.success(successMessage)
+      await loadPersonalTasks()
+    }
+  } catch (error) {
+    if (shouldShowNetworkError(error)) {
+      ElMessage.error('网络异常，请稍后重试')
+    }
+  }
+}
+
+async function handleTeamTaskQuickStatus(task) {
+  const targetStatus = task.status === 'DONE' ? 'TODO' : 'DONE'
+  const successMessage = targetStatus === 'DONE' ? '团队任务已完成' : '团队任务已重新开始'
+
+  try {
+    const res = await teamTaskApi.patchStatus(task.teamId, task.taskId ?? task.id, { status: targetStatus })
+    if (res.code === 0) {
+      ElMessage.success(successMessage)
+      await loadTeamTasks()
+    }
+  } catch (error) {
+    if (shouldShowNetworkError(error)) {
+      ElMessage.error('网络异常，请稍后重试')
+    }
+  }
 }
 
 function goToTeam(teamId) {
   router.push({ name: 'TeamSpace', params: { id: teamId } })
+}
+
+function goToTeamTaskDependencies(task) {
+  router.push({
+    name: 'TeamSpace',
+    params: { id: task.teamId },
+    query: {
+      taskId: String(task.taskId ?? task.id),
+      panel: 'dependency'
+    }
+  })
 }
 
 onMounted(() => {
