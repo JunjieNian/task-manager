@@ -11,6 +11,7 @@ import com.example.lab1.dto.DependencyImpactVO;
 import com.example.lab1.dto.TaskRequest;
 import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.entity.Task;
+import com.example.lab1.entity.Team;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
@@ -18,6 +19,7 @@ import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.PersonalTaskDependencyRepository;
 import com.example.lab1.repository.TaskRepository;
 import com.example.lab1.repository.TeamMemberRepository;
+import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.PersonalTaskDependencyServiceImpl;
@@ -60,9 +62,10 @@ class Lab3BackendTaskDependencyAcceptanceTest {
 
     private static final long PERSONAL_USER = 11L;
     private static final long OTHER_USER = 22L;
-    private static final long TEAM_ID = 100L;
-    private static final long OTHER_TEAM_ID = 200L;
     private static final long ADMIN_ID = 1L;
+
+    private long teamId;
+    private long otherTeamId;
 
     @Autowired private PersonalTaskDependencyServiceImpl personalDependencyService;
     @Autowired private TeamTaskDependencyServiceImpl teamDependencyService;
@@ -73,6 +76,7 @@ class Lab3BackendTaskDependencyAcceptanceTest {
     @Autowired private TeamTaskRepository teamTaskRepository;
     @Autowired private TeamTaskDependencyRepository teamDependencyRepository;
     @Autowired private TeamMemberRepository teamMemberRepository;
+    @Autowired private TeamRepository teamRepository;
 
     @MockBean private ActivityLogService activityLogService;
 
@@ -88,16 +92,25 @@ class Lab3BackendTaskDependencyAcceptanceTest {
         taskRepository.deleteAll();
         teamTaskRepository.deleteAll();
         teamMemberRepository.deleteAll();
+        teamRepository.deleteAll();
 
-        saveTeamMember(TEAM_ID, ADMIN_ID, TeamRole.ADMIN);
+        Team team = new Team();
+        team.setName("test-team");
+        teamId = teamRepository.save(team).getId();
+
+        Team otherTeam = new Team();
+        otherTeam.setName("other-team");
+        otherTeamId = teamRepository.save(otherTeam).getId();
+
+        saveTeamMember(teamId, ADMIN_ID, TeamRole.ADMIN);
 
         personalA = taskRepository.save(personalTask(PERSONAL_USER, "个人-A")).getId();
         personalB = taskRepository.save(personalTask(PERSONAL_USER, "个人-B")).getId();
         taskRepository.save(personalTask(OTHER_USER, "他人任务"));
 
-        teamTaskA = teamTaskRepository.save(teamTask(TEAM_ID, "团队-A")).getId();
-        teamTaskB = teamTaskRepository.save(teamTask(TEAM_ID, "团队-B")).getId();
-        teamTaskRepository.save(teamTask(OTHER_TEAM_ID, "他团队任务"));
+        teamTaskA = teamTaskRepository.save(teamTask(teamId, "团队-A")).getId();
+        teamTaskB = teamTaskRepository.save(teamTask(teamId, "团队-B")).getId();
+        teamTaskRepository.save(teamTask(otherTeamId, "他团队任务"));
     }
 
     @Nested
@@ -128,14 +141,14 @@ class Lab3BackendTaskDependencyAcceptanceTest {
 
         @Test
         void teamService_rejectsCycle_60306() {
-            teamDependencyService.addDependency(ADMIN_ID, TEAM_ID, teamTaskB, teamTaskA);
+            teamDependencyService.addDependency(ADMIN_ID, teamId, teamTaskB, teamTaskA);
 
             BusinessException ex =
                     assertThrows(
                             BusinessException.class,
                             () ->
                                     teamDependencyService.addDependency(
-                                            ADMIN_ID, TEAM_ID, teamTaskA, teamTaskB));
+                                            ADMIN_ID, teamId, teamTaskA, teamTaskB));
             assertEquals(ErrorCode.DEPENDENCY_CYCLE, ex.getCode());
         }
     }
@@ -165,7 +178,7 @@ class Lab3BackendTaskDependencyAcceptanceTest {
 
         @Test
         void teamUpdateTask_blocksDoneUntilPredecessorDone() {
-            teamDependencyService.addDependency(ADMIN_ID, TEAM_ID, teamTaskA, teamTaskB);
+            teamDependencyService.addDependency(ADMIN_ID, teamId, teamTaskA, teamTaskB);
 
             assertEquals(
                     ErrorCode.BLOCKED_BY_DEPENDENCY,
@@ -173,7 +186,7 @@ class Lab3BackendTaskDependencyAcceptanceTest {
                                     BusinessException.class,
                                     () ->
                                             teamTaskService.updateTask(
-                                                    ADMIN_ID, TEAM_ID, teamTaskA, doneTeamTaskRequest()))
+                                                    ADMIN_ID, teamId, teamTaskA, doneTeamTaskRequest()))
                             .getCode());
         }
     }
@@ -204,7 +217,7 @@ class Lab3BackendTaskDependencyAcceptanceTest {
         void team_cannotDependOnOtherTeamsTask() {
             long otherTeamTask =
                     teamTaskRepository.findAll().stream()
-                            .filter(t -> t.getTeamId() == OTHER_TEAM_ID)
+                            .filter(t -> t.getTeamId() == otherTeamId)
                             .findFirst()
                             .orElseThrow()
                             .getId();
@@ -214,7 +227,7 @@ class Lab3BackendTaskDependencyAcceptanceTest {
                             BusinessException.class,
                             () ->
                                     teamDependencyService.addDependency(
-                                            ADMIN_ID, TEAM_ID, teamTaskA, otherTeamTask));
+                                            ADMIN_ID, teamId, teamTaskA, otherTeamTask));
             assertEquals(ErrorCode.DEPENDENCY_NOT_SAME_SCOPE, ex.getCode());
         }
     }
@@ -238,16 +251,16 @@ class Lab3BackendTaskDependencyAcceptanceTest {
 
         @Test
         void teamDelete_recordsActivityLogWithImpact() {
-            long teamC = teamTaskRepository.save(teamTask(TEAM_ID, "团队-C")).getId();
-            teamDependencyService.addDependency(ADMIN_ID, TEAM_ID, teamTaskA, teamTaskB);
-            teamDependencyService.addDependency(ADMIN_ID, TEAM_ID, teamC, teamTaskA);
+            long teamC = teamTaskRepository.save(teamTask(teamId, "团队-C")).getId();
+            teamDependencyService.addDependency(ADMIN_ID, teamId, teamTaskA, teamTaskB);
+            teamDependencyService.addDependency(ADMIN_ID, teamId, teamC, teamTaskA);
 
-            teamTaskService.deleteTask(ADMIN_ID, TEAM_ID, teamTaskA);
+            teamTaskService.deleteTask(ADMIN_ID, teamId, teamTaskA);
 
             assertThat(teamTaskRepository.findById(teamTaskA)).isEmpty();
             verify(activityLogService)
                     .record(
-                            eq(TEAM_ID),
+                            eq(teamId),
                             eq(ADMIN_ID),
                             eq("TASK_DELETED"),
                             eq("TEAM_TASK"),
@@ -258,10 +271,10 @@ class Lab3BackendTaskDependencyAcceptanceTest {
 
         @Test
         void removeAllRelations_returnsDependencyImpactVO() {
-            teamDependencyService.addDependency(ADMIN_ID, TEAM_ID, teamTaskA, teamTaskB);
+            teamDependencyService.addDependency(ADMIN_ID, teamId, teamTaskA, teamTaskB);
 
             DependencyImpactVO impact =
-                    teamDependencyService.removeAllRelations(TEAM_ID, teamTaskA);
+                    teamDependencyService.removeAllRelations(teamId, teamTaskA);
 
             assertThat(impact.getRemovedAsSuccessor()).isEqualTo(1);
             assertThat(impact.getRemovedAsPredecessor()).isZero();

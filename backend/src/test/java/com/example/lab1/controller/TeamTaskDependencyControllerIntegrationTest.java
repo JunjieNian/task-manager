@@ -8,11 +8,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.lab1.common.ErrorCode;
+import com.example.lab1.entity.Team;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.exception.GlobalExceptionHandler;
 import com.example.lab1.repository.TeamMemberRepository;
+import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.security.CurrentUserIdProvider;
@@ -44,7 +46,6 @@ import java.time.LocalDateTime;
 @DisplayName("TeamTaskDependencyController 集成测试（H2 + MockMvc）")
 class TeamTaskDependencyControllerIntegrationTest {
 
-    private static final long TEAM_ID = 100L;
     private static final long ADMIN_ID = 1L;
     private static final long MEMBER_ID = 2L;
     private static final long OUTSIDER_ID = 99L;
@@ -53,11 +54,13 @@ class TeamTaskDependencyControllerIntegrationTest {
     @Autowired private TeamTaskRepository teamTaskRepository;
     @Autowired private TeamTaskDependencyRepository dependencyRepository;
     @Autowired private TeamMemberRepository teamMemberRepository;
+    @Autowired private TeamRepository teamRepository;
 
     @MockBean private CurrentUserIdProvider currentUserIdProvider;
     @MockBean private ActivityLogService activityLogService;
 
     private MockMvc mockMvc;
+    private long teamId;
     private long taskA;
     private long taskB;
 
@@ -66,9 +69,14 @@ class TeamTaskDependencyControllerIntegrationTest {
         dependencyRepository.deleteAll();
         teamTaskRepository.deleteAll();
         teamMemberRepository.deleteAll();
+        teamRepository.deleteAll();
 
-        saveMember(TEAM_ID, ADMIN_ID, TeamRole.ADMIN);
-        saveMember(TEAM_ID, MEMBER_ID, TeamRole.MEMBER);
+        Team team = new Team();
+        team.setName("test-team");
+        teamId = teamRepository.save(team).getId();
+
+        saveMember(teamId, ADMIN_ID, TeamRole.ADMIN);
+        saveMember(teamId, MEMBER_ID, TeamRole.MEMBER);
 
         TeamTaskDependencyController controller =
                 new TeamTaskDependencyController(service, currentUserIdProvider);
@@ -92,7 +100,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             post(
                                             "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                            TEAM_ID,
+                                            teamId,
                                             taskA)
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content("{\"dependsOnTaskId\": %d}".formatted(taskB)))
@@ -102,7 +110,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             get(
                                     "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                    TEAM_ID,
+                                    teamId,
                                     taskA))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
@@ -111,7 +119,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             delete(
                                     "/api/teams/{teamId}/tasks/{taskId}/dependencies/{dependsOnTaskId}",
-                                    TEAM_ID,
+                                    teamId,
                                     taskA,
                                     taskB))
                     .andExpect(status().isOk())
@@ -120,7 +128,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             get(
                                     "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                    TEAM_ID,
+                                    teamId,
                                     taskA))
                     .andExpect(jsonPath("$.data.length()").value(0));
         }
@@ -132,7 +140,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             post(
                                             "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                            TEAM_ID,
+                                            teamId,
                                             taskB)
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content("{\"dependsOnTaskId\": %d}".formatted(taskA)))
@@ -141,7 +149,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             post(
                                             "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                            TEAM_ID,
+                                            teamId,
                                             taskA)
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content("{\"dependsOnTaskId\": %d}".formatted(taskB)))
@@ -160,7 +168,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             post(
                                             "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                            TEAM_ID,
+                                            teamId,
                                             taskA)
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content("{\"dependsOnTaskId\": %d}".formatted(taskB)))
@@ -170,7 +178,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             get(
                                     "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                    TEAM_ID,
+                                    teamId,
                                     taskA))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1));
@@ -183,7 +191,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             post(
                                             "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                            TEAM_ID,
+                                            teamId,
                                             taskA)
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content("{\"dependsOnTaskId\": %d}".formatted(taskB)))
@@ -197,7 +205,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             post(
                                             "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                            TEAM_ID,
+                                            teamId,
                                             taskA)
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content("{\"dependsOnTaskId\": %d}".formatted(taskB)))
@@ -207,7 +215,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             delete(
                                     "/api/teams/{teamId}/tasks/{taskId}/dependencies/{dependsOnTaskId}",
-                                    TEAM_ID,
+                                    teamId,
                                     taskA,
                                     taskB))
                     .andExpect(status().isForbidden())
@@ -221,7 +229,7 @@ class TeamTaskDependencyControllerIntegrationTest {
             mockMvc.perform(
                             get(
                                     "/api/teams/{teamId}/tasks/{taskId}/dependencies",
-                                    TEAM_ID,
+                                    teamId,
                                     taskA))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value(ErrorCode.NOT_TEAM_MEMBER));
@@ -238,7 +246,7 @@ class TeamTaskDependencyControllerIntegrationTest {
 
     private TeamTask newTeamTask(String title) {
         TeamTask task = new TeamTask();
-        task.setTeamId(TEAM_ID);
+        task.setTeamId(teamId);
         task.setCreatorId(ADMIN_ID);
         task.setTitle(title);
         task.setStatus(TeamTask.Status.TODO);

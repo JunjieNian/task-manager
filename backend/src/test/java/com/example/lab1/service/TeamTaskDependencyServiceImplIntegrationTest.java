@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.DependencyImpactVO;
 import com.example.lab1.dto.TeamDependencyVO;
+import com.example.lab1.entity.Team;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.entity.TeamTaskDependency;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
+import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.TeamPermissionServiceImpl;
@@ -37,15 +39,17 @@ import java.util.List;
 @DisplayName("TeamTaskDependencyService 集成测试（H2）")
 class TeamTaskDependencyServiceImplIntegrationTest {
 
-  private static final long TEAM_ID = 100L;
-  private static final long OTHER_TEAM_ID = 200L;
   private static final long ADMIN_ID = 1L;
   private static final long MEMBER_ID = 2L;
+
+  private long teamId;
+  private long otherTeamId;
 
   @Autowired private TeamTaskDependencyServiceImpl service;
   @Autowired private TeamTaskRepository teamTaskRepository;
   @Autowired private TeamTaskDependencyRepository dependencyRepository;
   @Autowired private TeamMemberRepository teamMemberRepository;
+  @Autowired private TeamRepository teamRepository;
 
   @MockBean private ActivityLogService activityLogService;
 
@@ -57,12 +61,21 @@ class TeamTaskDependencyServiceImplIntegrationTest {
     dependencyRepository.deleteAll();
     teamTaskRepository.deleteAll();
     teamMemberRepository.deleteAll();
+    teamRepository.deleteAll();
 
-    saveMember(TEAM_ID, ADMIN_ID, TeamRole.ADMIN);
-    saveMember(TEAM_ID, MEMBER_ID, TeamRole.MEMBER);
+    Team team = new Team();
+    team.setName("test-team");
+    teamId = teamRepository.save(team).getId();
 
-    taskA = teamTaskRepository.save(newTeamTask(TEAM_ID, "集成-A")).getId();
-    taskB = teamTaskRepository.save(newTeamTask(TEAM_ID, "集成-B")).getId();
+    Team otherTeam = new Team();
+    otherTeam.setName("other-team");
+    otherTeamId = teamRepository.save(otherTeam).getId();
+
+    saveMember(teamId, ADMIN_ID, TeamRole.ADMIN);
+    saveMember(teamId, MEMBER_ID, TeamRole.MEMBER);
+
+    taskA = teamTaskRepository.save(newTeamTask(teamId, "集成-A")).getId();
+    taskB = teamTaskRepository.save(newTeamTask(teamId, "集成-B")).getId();
   }
 
   @Nested
@@ -71,10 +84,10 @@ class TeamTaskDependencyServiceImplIntegrationTest {
 
     @Test
     void admin_persistsInTeam() {
-      long edgeId = service.addDependency(ADMIN_ID, TEAM_ID, taskA, taskB);
+      long edgeId = service.addDependency(ADMIN_ID, teamId, taskA, taskB);
       assertThat(edgeId).isPositive();
       assertThat(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
-              TEAM_ID, taskA, taskB))
+              teamId, taskA, taskB))
           .isPresent();
     }
 
@@ -83,7 +96,7 @@ class TeamTaskDependencyServiceImplIntegrationTest {
       BusinessException ex =
           assertThrows(
               BusinessException.class,
-              () -> service.addDependency(MEMBER_ID, TEAM_ID, taskA, taskB));
+              () -> service.addDependency(MEMBER_ID, teamId, taskA, taskB));
       assertEquals(ErrorCode.REQUIRE_ADMIN, ex.getCode());
     }
   }
@@ -94,12 +107,12 @@ class TeamTaskDependencyServiceImplIntegrationTest {
 
     @Test
     void member_readsDependencies() {
-      service.addDependency(ADMIN_ID, TEAM_ID, taskA, taskB);
+      service.addDependency(ADMIN_ID, teamId, taskA, taskB);
 
-      List<TeamDependencyVO> list = service.listDependencies(MEMBER_ID, TEAM_ID, taskA);
+      List<TeamDependencyVO> list = service.listDependencies(MEMBER_ID, teamId, taskA);
 
       assertThat(list).hasSize(1);
-      assertThat(list.get(0).getTeamId()).isEqualTo(TEAM_ID);
+      assertThat(list.get(0).getTeamId()).isEqualTo(teamId);
       assertThat(list.get(0).getDependsOnTitle()).isEqualTo("集成-B");
     }
   }
@@ -110,11 +123,11 @@ class TeamTaskDependencyServiceImplIntegrationTest {
 
     @Test
     void admin_removesFromDb() {
-      service.addDependency(ADMIN_ID, TEAM_ID, taskA, taskB);
-      service.removeDependency(ADMIN_ID, TEAM_ID, taskA, taskB);
+      service.addDependency(ADMIN_ID, teamId, taskA, taskB);
+      service.removeDependency(ADMIN_ID, teamId, taskA, taskB);
       assertThat(
               dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
-                  TEAM_ID, taskA, taskB))
+                  teamId, taskA, taskB))
           .isEmpty();
     }
   }
@@ -125,14 +138,14 @@ class TeamTaskDependencyServiceImplIntegrationTest {
 
     @Test
     void blocksUntilPredecessorDone() {
-      service.addDependency(ADMIN_ID, TEAM_ID, taskA, taskB);
+      service.addDependency(ADMIN_ID, teamId, taskA, taskB);
       assertThrows(
-          BusinessException.class, () -> service.requireAllPredecessorsDone(TEAM_ID, taskA));
+          BusinessException.class, () -> service.requireAllPredecessorsDone(teamId, taskA));
 
       TeamTask pred = teamTaskRepository.findById(taskB).orElseThrow();
       pred.setStatus(TeamTask.Status.DONE);
       teamTaskRepository.save(pred);
-      service.requireAllPredecessorsDone(TEAM_ID, taskA);
+      service.requireAllPredecessorsDone(teamId, taskA);
     }
   }
 
@@ -142,14 +155,14 @@ class TeamTaskDependencyServiceImplIntegrationTest {
 
     @Test
     void clearsEdgesInTeam() {
-      long taskC = teamTaskRepository.save(newTeamTask(TEAM_ID, "集成-C")).getId();
-      service.addDependency(ADMIN_ID, TEAM_ID, taskA, taskB);
-      service.addDependency(ADMIN_ID, TEAM_ID, taskC, taskA);
+      long taskC = teamTaskRepository.save(newTeamTask(teamId, "集成-C")).getId();
+      service.addDependency(ADMIN_ID, teamId, taskA, taskB);
+      service.addDependency(ADMIN_ID, teamId, taskC, taskA);
 
-      DependencyImpactVO impact = service.removeAllRelations(TEAM_ID, taskA);
+      DependencyImpactVO impact = service.removeAllRelations(teamId, taskA);
 
       assertThat(impact.getTotalRemoved()).isEqualTo(2);
-      assertThat(dependencyRepository.findByTeamIdAndTaskId(TEAM_ID, taskA)).isEmpty();
+      assertThat(dependencyRepository.findByTeamIdAndTaskId(teamId, taskA)).isEmpty();
     }
   }
 
@@ -159,30 +172,30 @@ class TeamTaskDependencyServiceImplIntegrationTest {
 
     @Test
     void addDependency_dependsOnInOtherTeam_rejected() {
-      long otherTask = teamTaskRepository.save(newTeamTask(OTHER_TEAM_ID, "他团队")).getId();
+      long otherTask = teamTaskRepository.save(newTeamTask(otherTeamId, "他团队")).getId();
 
       BusinessException ex =
           assertThrows(
               BusinessException.class,
-              () -> service.addDependency(ADMIN_ID, TEAM_ID, taskA, otherTask));
+              () -> service.addDependency(ADMIN_ID, teamId, taskA, otherTask));
       assertEquals(ErrorCode.DEPENDENCY_NOT_SAME_SCOPE, ex.getCode());
     }
 
     @Test
     void cycleDetection_scopedToTeam_only() {
-      long otherTeamTask = teamTaskRepository.save(newTeamTask(OTHER_TEAM_ID, "X")).getId();
-      long otherTeamSucc = teamTaskRepository.save(newTeamTask(OTHER_TEAM_ID, "Y")).getId();
+      long otherTeamTask = teamTaskRepository.save(newTeamTask(otherTeamId, "X")).getId();
+      long otherTeamSucc = teamTaskRepository.save(newTeamTask(otherTeamId, "Y")).getId();
       TeamTaskDependency foreign = new TeamTaskDependency();
-      foreign.setTeamId(OTHER_TEAM_ID);
+      foreign.setTeamId(otherTeamId);
       foreign.setTaskId(otherTeamSucc);
       foreign.setDependsOnTaskId(otherTeamTask);
       dependencyRepository.save(foreign);
 
-      service.addDependency(ADMIN_ID, TEAM_ID, taskB, taskA);
+      service.addDependency(ADMIN_ID, teamId, taskB, taskA);
       BusinessException ex =
           assertThrows(
               BusinessException.class,
-              () -> service.addDependency(ADMIN_ID, TEAM_ID, taskA, taskB));
+              () -> service.addDependency(ADMIN_ID, teamId, taskA, taskB));
       assertEquals(ErrorCode.DEPENDENCY_CYCLE, ex.getCode());
     }
   }
