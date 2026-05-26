@@ -109,10 +109,21 @@
               </div>
 
               <el-table :data="filteredTasks" stripe border size="small">
-                <el-table-column prop="title" label="标题" />
+                <el-table-column prop="title" label="标题">
+                  <template #default="{ row }">
+                    <el-button type="primary" link @click="openTaskDetail(row)">{{ row.title }}</el-button>
+                  </template>
+                </el-table-column>
                 <el-table-column label="状态" width="120">
                   <template #default="{ row }">
                     <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+                    <el-tag
+                      v-if="isTeamDependencyBlocked(row)"
+                      class="dependency-blocked-tag"
+                      type="warning"
+                      size="small"
+                      effect="plain"
+                    >前置未完成</el-tag>
                   </template>
                 </el-table-column>
                 <el-table-column label="优先级" width="120">
@@ -181,6 +192,46 @@
       </el-col>
     </el-row>
 
+    <!-- 任务详情侧栏（含依赖面板） -->
+    <el-drawer
+      v-model="taskDetailVisible"
+      :title="selectedTask?.title || '任务详情'"
+      size="440px"
+      direction="rtl"
+    >
+      <template v-if="selectedTask">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="状态">
+            <el-tag :type="statusTagType(selectedTask.status)" size="small">
+              {{ statusLabel(selectedTask.status) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="优先级">
+            <el-tag :type="priorityTagType(selectedTask.priority)" size="small">
+              {{ priorityLabel(selectedTask.priority) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="负责人">
+            {{ getAssigneeName(selectedTask) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="截止时间">
+            {{ formatDueDate(selectedTask.dueAt) }}
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <div class="drawer-dep-section">
+          <h4 class="drawer-dep-title">任务依赖</h4>
+          <TaskDependencyPanel
+            scope="team"
+            :team-id="teamId"
+            :task-id="selectedTask.id"
+            :editable="['Admin', 'Owner'].includes(currentUserRole)"
+            @changed="handleDependencyChanged"
+          />
+        </div>
+      </template>
+    </el-drawer>
+
     <TransferOwnerDialog
       v-model:visible="showTransferDialog"
       :team-id="teamId"
@@ -235,12 +286,15 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTeamStore } from '@/stores/team'
 import { useAuthStore } from '@/stores/auth'
+import { useDependencyStore } from '@/stores/dependency'
 import { teamApi } from '@/api/team'
 import { teamTaskApi } from '@/api/teamTask'
 import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
 import MemberRoleDialog from '@/components/MemberRoleDialog.vue'
+import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
 import TransferOwnerDialog from '@/components/TransferOwnerDialog.vue'
 import TeamActivityList from '@/components/TeamActivityList.vue'
+import { shouldShowNetworkError } from '@/utils/requestError'
 import {
   statusLabel,
   statusTagType,
@@ -254,6 +308,7 @@ const route = useRoute()
 const router = useRouter()
 const teamStore = useTeamStore()
 const authStore = useAuthStore()
+const dependencyStore = useDependencyStore()
 const teamId = String(route.params.id || '')
 const currentUserId = computed(() => authStore.userInfo?.id)
 
@@ -269,6 +324,8 @@ const roleDialogVisible = ref(false)
 const editingMember = ref(null)
 const memberDialogVisible = ref(false)
 const memberLoading = ref(false)
+const selectedTask = ref(null)
+const taskDetailVisible = ref(false)
 const memberFormRef = ref(null)
 const memberForm = reactive({ username: '' })
 
@@ -323,9 +380,21 @@ const fetchTasks = async () => {
   try {
     const res = await teamTaskApi.list(teamId)
     tasks.value = res.data || []
+    await loadTeamDependencyBadges()
   } catch (error) {
     ElMessage.error('任务列表加载失败')
   }
+}
+
+/** 为团队任务列表拉取依赖摘要，显示受阻状态 */
+const loadTeamDependencyBadges = async () => {
+  await Promise.all(tasks.value.map(async (task) => {
+    try {
+      await dependencyStore.fetchTeam(teamId, task.id)
+    } catch {
+      // 单个任务依赖加载失败不阻塞团队任务列表展示
+    }
+  }))
 }
 
 const reloadAll = async () => {
@@ -372,13 +441,25 @@ const openRoleDialog = (member) => {
   roleDialogVisible.value = true
 }
 
+/** 打开任务详情侧栏（展示依赖面板） */
+const openTaskDetail = (task) => {
+  selectedTask.value = task
+  taskDetailVisible.value = true
+}
+
+const handleDependencyChanged = async () => {
+  await fetchTasks()
+}
+
 const completeTask = async (task) => {
   try {
     await teamTaskApi.patchStatus(teamId, task.id, { status: 'DONE' })
     ElMessage.success('任务已完成')
     await fetchTasks()
-  } catch {
-    ElMessage.error('操作失败')
+  } catch (err) {
+    if (shouldShowNetworkError(err)) {
+      ElMessage.error('操作失败')
+    }
   }
 }
 
@@ -426,6 +507,12 @@ const canUpdateStatus = (task) => {
   return task.assigneeId === currentUserId.value
 }
 
+const isTeamDependencyBlocked = (task) => {
+  if (task.status === 'DONE') return false
+  const deps = dependencyStore.team[`${teamId}:${task.id}`] || []
+  return deps.some(dep => dep.dependsOnStatus !== 'DONE')
+}
+
 const changeTaskStatus = async (task) => {
   try {
     const nextStatus =
@@ -437,8 +524,10 @@ const changeTaskStatus = async (task) => {
     await teamTaskApi.patchStatus(teamId, task.id, { status: nextStatus })
     ElMessage.success('任务状态已更新')
     await fetchTasks()
-  } catch (error) {
-    ElMessage.error('更新状态失败')
+  } catch (err) {
+    if (shouldShowNetworkError(err)) {
+      ElMessage.error('更新状态失败')
+    }
   }
 }
 
@@ -522,6 +611,17 @@ const onTransferDone = async () => {
   color: #e2e8f0;
 }
 
+.drawer-dep-section {
+  margin-top: 20px;
+}
+
+.drawer-dep-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
 .page-header {
   display: flex;
   justify-content: space-between;
@@ -580,6 +680,10 @@ const onTransferDone = async () => {
 
 .filter-keyword {
   width: 200px;
+}
+
+.dependency-blocked-tag {
+  margin-left: 6px;
 }
 
 :deep(.el-tabs__item) {
