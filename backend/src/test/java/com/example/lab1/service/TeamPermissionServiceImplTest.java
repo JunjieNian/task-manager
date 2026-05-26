@@ -11,6 +11,7 @@ import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
+import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.service.impl.TeamPermissionServiceImpl;
 
@@ -31,6 +32,9 @@ class TeamPermissionServiceImplTest {
     private static final long TASK_ID = 30L;
 
     @Mock
+    private TeamRepository teamRepository;
+
+    @Mock
     private TeamMemberRepository teamMemberRepository;
 
     @Mock
@@ -41,6 +45,7 @@ class TeamPermissionServiceImplTest {
 
     @Test
     void requireMembership_member_ok_returnsRecord() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(true);
         TeamMember m = member(TeamRole.MEMBER);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, USER_ID)).thenReturn(Optional.of(m));
 
@@ -50,7 +55,18 @@ class TeamPermissionServiceImplTest {
     }
 
     @Test
+    void requireMembership_teamNotFound_throws60401() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(false);
+
+        BusinessException ex =
+                assertThrows(
+                        BusinessException.class, () -> teamPermissionService.requireMembership(TEAM_ID, USER_ID));
+        assertEquals(ErrorCode.TEAM_NOT_FOUND, ex.getCode());
+    }
+
+    @Test
     void requireMembership_notMember_throws60301() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(true);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, USER_ID)).thenReturn(Optional.empty());
 
         BusinessException ex =
@@ -61,6 +77,7 @@ class TeamPermissionServiceImplTest {
 
     @Test
     void requireAdmin_notMember_throws60301_beforeRoleCheck() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(true);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, USER_ID)).thenReturn(Optional.empty());
 
         BusinessException ex =
@@ -71,6 +88,7 @@ class TeamPermissionServiceImplTest {
 
     @Test
     void requireAdmin_member_throws60302() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(true);
         TeamMember m = member(TeamRole.MEMBER);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, USER_ID)).thenReturn(Optional.of(m));
 
@@ -82,6 +100,7 @@ class TeamPermissionServiceImplTest {
 
     @Test
     void requireAdmin_owner_ok() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(true);
         TeamMember m = member(TeamRole.OWNER);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, USER_ID)).thenReturn(Optional.of(m));
 
@@ -91,6 +110,7 @@ class TeamPermissionServiceImplTest {
 
     @Test
     void requireAdmin_admin_ok() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(true);
         TeamMember m = member(TeamRole.ADMIN);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, USER_ID)).thenReturn(Optional.of(m));
 
@@ -100,6 +120,7 @@ class TeamPermissionServiceImplTest {
 
     @Test
     void requireOwner_admin_throws60303() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(true);
         TeamMember m = member(TeamRole.ADMIN);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, USER_ID)).thenReturn(Optional.of(m));
 
@@ -111,6 +132,7 @@ class TeamPermissionServiceImplTest {
 
     @Test
     void requireOwner_owner_ok() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(true);
         TeamMember m = member(TeamRole.OWNER);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, USER_ID)).thenReturn(Optional.of(m));
 
@@ -120,6 +142,7 @@ class TeamPermissionServiceImplTest {
 
     @Test
     void requireOwner_notMember_throws60301() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(true);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, USER_ID)).thenReturn(Optional.empty());
 
         BusinessException ex =
@@ -130,6 +153,7 @@ class TeamPermissionServiceImplTest {
 
     @Test
     void requireOwner_member_throws60303() {
+        when(teamRepository.existsById(TEAM_ID)).thenReturn(true);
         TeamMember m = member(TeamRole.MEMBER);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, USER_ID)).thenReturn(Optional.of(m));
 
