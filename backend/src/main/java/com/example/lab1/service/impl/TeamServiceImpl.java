@@ -14,6 +14,7 @@ import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
+import com.example.lab1.service.TeamLifecycleService;
 import com.example.lab1.service.TeamPermissionService;
 import com.example.lab1.service.TeamService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +48,9 @@ public class TeamServiceImpl implements TeamService {
     @Autowired
     private TeamPermissionService teamPermissionService;
 
+    @Autowired
+    private TeamLifecycleService teamLifecycleService;   // Lab3 新增：成员移除统一入口
+
     // ==================== 团队列表与创建 ====================
 
     @Override
@@ -55,8 +59,7 @@ public class TeamServiceImpl implements TeamService {
         if (memberships.isEmpty()) {
             return List.of();
         }
-        // teamId -> 当前用户的角色
-        java.util.Map<Long, com.example.lab1.entity.TeamRole> roleMap = memberships.stream()
+        java.util.Map<Long, TeamRole> roleMap = memberships.stream()
                 .collect(Collectors.toMap(TeamMember::getTeamId, TeamMember::getRole));
 
         List<Long> teamIds = new java.util.ArrayList<>(roleMap.keySet());
@@ -91,16 +94,13 @@ public class TeamServiceImpl implements TeamService {
     // ==================== 团队详情 ====================
     @Override
     public TeamVO getTeam(long userId, long teamId) {
-        // 1. 校验是否为团队成员（非成员会抛异常），同时拿到成员记录
         TeamMember membership = teamPermissionService.requireMembership(teamId, userId);
 
-        // 2. 查询团队，不存在则抛 TEAM_NOT_FOUND
         Team team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new BusinessException(
                         ErrorCode.TEAM_NOT_FOUND,
                         "团队不存在"));
 
-        // 3. 转换为 VO 并带上当前用户角色
         TeamVO vo = TeamVO.fromEntity(team);
         vo.setCurrentUserRole(membership.getRole());
         return vo;
@@ -115,7 +115,6 @@ public class TeamServiceImpl implements TeamService {
         return members.stream()
                 .map(member -> {
                     TeamMemberVO vo = TeamMemberVO.fromEntity(member);
-                    // 补全用户名
                     userRepository.findById(member.getUserId())
                             .ifPresent(user -> vo.setUsername(user.getUsername()));
                     return vo;
@@ -126,10 +125,8 @@ public class TeamServiceImpl implements TeamService {
     // ==================== 添加成员 ====================
     @Override
     public void addMember(long userId, long teamId, AddTeamMemberRequest request) {
-        // 1. 操作者必须是 OWNER
         teamPermissionService.requireOwner(teamId, userId);
 
-        // 2. 解析目标用户 ID：优先用 userId，其次按 username 查
         Long targetUserId = request.getUserId();
         if (targetUserId == null && request.getUsername() != null && !request.getUsername().isBlank()) {
             targetUserId = userRepository.findByUsername(request.getUsername().trim())
@@ -140,26 +137,21 @@ public class TeamServiceImpl implements TeamService {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "请提供用户 ID 或用户名");
         }
 
-        // 3. 角色默认为 MEMBER
         TeamRole role = request.getRole() != null ? request.getRole() : TeamRole.MEMBER;
 
-        // 4. 不允许直接添加 OWNER
         if (role == TeamRole.OWNER) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "不能直接添加拥有者");
         }
 
-        // 5. 目标用户必须存在
         userRepository.findById(targetUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_ERROR, "用户不存在"));
 
-        // 6. 防止重复添加
         final Long finalTargetUserId = targetUserId;
         teamMemberRepository.findByTeamIdAndUserId(teamId, targetUserId)
                 .ifPresent(existing -> {
                     throw new BusinessException(ErrorCode.ALREADY_MEMBER, "该用户已是团队成员");
                 });
 
-        // 7. 插入成员
         TeamMember member = new TeamMember();
         member.setTeamId(teamId);
         member.setUserId(finalTargetUserId);
@@ -171,44 +163,29 @@ public class TeamServiceImpl implements TeamService {
     @Override
     public void updateMemberRole(long userId, long teamId, long targetUserId,
                                  UpdateTeamMemberRoleRequest request) {
-        // 1. 操作者必须是 OWNER
         teamPermissionService.requireOwner(teamId, userId);
 
-        // 2. 不能修改自己的角色
         if (userId == targetUserId) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "不能修改自己的角色");
         }
 
-        // 3. 不能设为 OWNER
         if (request.getRole() == TeamRole.OWNER) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "不能将成员设为拥有者");
         }
 
-        // 4. 查找目标成员
         TeamMember targetMember = teamMemberRepository
                 .findByTeamIdAndUserId(teamId, targetUserId)
                 .orElseThrow(() -> new BusinessException(
                         ErrorCode.NOT_TEAM_MEMBER, "目标用户不是团队成员"));
 
-        // 5. 更新角色
         targetMember.setRole(request.getRole());
         teamMemberRepository.save(targetMember);
     }
 
-    // ==================== 移除成员 ====================
+    // ==================== 移除成员（Lab3：委托给生命周期服务） ====================
     @Override
     public void removeMember(long userId, long teamId, long targetUserId) {
-        teamPermissionService.requireOwner(teamId, userId);
-
-        if (userId == targetUserId) {
-            throw new BusinessException(ErrorCode.PARAM_ERROR, "不能移除自己");
-        }
-
-        TeamMember targetMember = teamMemberRepository
-                .findByTeamIdAndUserId(teamId, targetUserId)
-                .orElseThrow(() -> new BusinessException(
-                        ErrorCode.NOT_TEAM_MEMBER, "目标用户不是团队成员"));
-
-        teamMemberRepository.delete(targetMember);
+        // 统一委托给 TeamLifecycleService，确保 unassign + 活动日志等副作用一致
+        teamLifecycleService.removeMember(teamId, userId, targetUserId);
     }
 }
