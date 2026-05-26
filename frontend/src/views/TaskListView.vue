@@ -99,7 +99,14 @@
 
       <el-table-column label="操作" width="180" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" @click="handleEdit(row)">编辑</el-button>
+          <el-button size="small" @click="openDependencyDrawer(row)">依赖</el-button>
+          <el-button
+            size="small"
+            :type="row.status === 'DONE' ? 'info' : 'success'"
+            @click="handleQuickStatus(row)"
+          >
+            {{ row.status === 'DONE' ? '重新开始' : '完成' }}
+          </el-button>
           <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
         </template>
       </el-table-column>
