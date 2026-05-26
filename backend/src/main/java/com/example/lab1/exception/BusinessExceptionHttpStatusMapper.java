@@ -30,6 +30,13 @@ public final class BusinessExceptionHttpStatusMapper {
             case ErrorCode.TEAM_NOT_FOUND, ErrorCode.TEAM_TASK_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER -> HttpStatus.BAD_REQUEST;
             case ErrorCode.ALREADY_MEMBER -> HttpStatus.CONFLICT;
+            // Lab3
+            case ErrorCode.BLOCKED_BY_DEPENDENCY -> HttpStatus.CONFLICT;
+            case ErrorCode.DEPENDENCY_CYCLE,
+                    ErrorCode.DEPENDENCY_NOT_SAME_SCOPE,
+                    ErrorCode.TRANSFER_TARGET_NOT_ADMIN -> HttpStatus.BAD_REQUEST;
+            case ErrorCode.OWNER_CANNOT_LEAVE -> HttpStatus.FORBIDDEN;
+            case ErrorCode.DEPENDENCY_NOT_FOUND -> HttpStatus.NOT_FOUND;
             default -> HttpStatus.BAD_REQUEST;
         };
     }

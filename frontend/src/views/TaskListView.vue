@@ -67,6 +67,13 @@
           <el-tag :type="statusTagType(row.status)" size="small">
             {{ statusLabel(row.status) }}
           </el-tag>
+          <el-tag
+            v-if="isDependencyBlocked(row)"
+            class="dependency-blocked-tag"
+            type="warning"
+            size="small"
+            effect="plain"
+          >前置未完成</el-tag>
         </template>
       </el-table-column>
 
@@ -90,9 +97,16 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="操作" width="180" align="center" fixed="right">
+      <el-table-column label="操作" width="240" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" @click="handleEdit(row)">编辑</el-button>
+          <el-button size="small" @click="openDependencyDrawer(row)">依赖</el-button>
+          <el-button
+            size="small"
+            :type="row.status === 'DONE' ? 'info' : 'success'"
+            @click="handleQuickStatus(row)"
+          >
+            {{ row.status === 'DONE' ? '重新开始' : '完成' }}
+          </el-button>
           <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -110,16 +124,33 @@
         @current-change="loadTasks"
       />
     </div>
+
+    <el-drawer
+      v-model="dependencyDrawerVisible"
+      :title="dependencyDrawerTitle || '任务依赖'"
+      size="440px"
+      direction="rtl"
+    >
+      <TaskDependencyPanel
+        v-if="selectedDependencyTaskId != null"
+        scope="personal"
+        :task-id="selectedDependencyTaskId"
+        :editable="true"
+        @changed="handleDependencyChanged"
+      />
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
-import { reactive, onMounted } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useTaskStore } from '@/stores/task'
+import { useDependencyStore } from '@/stores/dependency'
 import { formatDateTime } from '@/utils/date'
 import { shouldShowNetworkError } from '@/utils/requestError'
+import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
 import {
   STATUS_OPTIONS,
   PRIORITY_OPTIONS,
@@ -133,6 +164,7 @@ import {
 
 const router = useRouter()
 const taskStore = useTaskStore()
+const dependencyStore = useDependencyStore()
 
 const filters = reactive({
   keyword: '',
@@ -144,6 +176,10 @@ const pagination = reactive({
   page: 1,
   pageSize: DEFAULT_PAGE_SIZE
 })
+
+const dependencyDrawerVisible = ref(false)
+const selectedDependencyTaskId = ref(null)
+const dependencyDrawerTitle = ref('')
 
 /** 加载任务列表，合并筛选条件和分页参数 */
 async function loadTasks() {
@@ -157,12 +193,30 @@ async function loadTasks() {
 
   try {
     await taskStore.fetchTasks(params)
+    await loadDependencyBadges()
   } catch (err) {
     if (shouldShowNetworkError(err)) {
       console.error('[TaskListView] loadTasks', err)
       ElMessage.error('网络异常，请稍后重试')
     }
   }
+}
+
+/** 为当前页任务拉取依赖摘要，列表中展示 DONE 阻塞徽标 */
+async function loadDependencyBadges() {
+  await Promise.all(taskStore.tasks.map(async (task) => {
+    try {
+      await dependencyStore.fetchPersonal(task.id)
+    } catch {
+      // 单个任务依赖加载失败不阻塞主列表展示
+    }
+  }))
+}
+
+function isDependencyBlocked(task) {
+  if (task.status === 'DONE') return false
+  const deps = dependencyStore.personal[task.id] || []
+  return deps.some(dep => dep.dependsOnStatus !== 'DONE')
 }
 
 /** 筛选条件变更时重置到第一页再加载 */
@@ -175,8 +229,32 @@ function handleCreate() {
   router.push('/tasks/create')
 }
 
-function handleEdit(row) {
-  router.push(`/tasks/${row.id}/edit`)
+function openDependencyDrawer(row) {
+  selectedDependencyTaskId.value = row.id
+  dependencyDrawerTitle.value = row.title
+  dependencyDrawerVisible.value = true
+}
+
+async function handleDependencyChanged() {
+  await loadDependencyBadges()
+}
+
+async function handleQuickStatus(row) {
+  const targetStatus = row.status === 'DONE' ? 'TODO' : 'DONE'
+  const successMessage = targetStatus === 'DONE' ? '任务已完成' : '任务已重新开始'
+
+  try {
+    const res = await taskStore.changeTaskStatus(row, targetStatus)
+    if (res.code === 0) {
+      ElMessage.success(successMessage)
+      await loadTasks()
+    }
+  } catch (err) {
+    if (shouldShowNetworkError(err)) {
+      console.error('[TaskListView] handleQuickStatus', err)
+      ElMessage.error('网络异常，请稍后重试')
+    }
+  }
 }
 
 /** 删除任务，弹窗确认后调用接口 */
@@ -267,6 +345,10 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--space-3);
+}
+
+.dependency-blocked-tag {
+  margin-left: 6px;
 }
 
 .task-title-link {

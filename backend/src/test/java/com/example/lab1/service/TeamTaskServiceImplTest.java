@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -15,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.lab1.common.ErrorCode;
+import com.example.lab1.dto.DependencyImpactVO;
 import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.TeamTaskVO;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
@@ -28,6 +30,8 @@ import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
 import com.example.lab1.service.impl.TeamTaskServiceImpl;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -72,6 +76,12 @@ class TeamTaskServiceImplTest {
 
     @Mock
     private TeamPermissionService teamPermissionService;
+
+    @Mock
+    private TeamTaskDependencyService teamTaskDependencyService;
+
+    @Mock
+    private ActivityLogService activityLogService;
 
     @InjectMocks
     private TeamTaskServiceImpl teamTaskService;
@@ -413,6 +423,8 @@ class TeamTaskServiceImplTest {
         when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
         TeamTask existing = sampleTask(TASK_ID, "待删");
         when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+        when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                .thenReturn(new DependencyImpactVO(0, 0));
 
         teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
 
@@ -425,6 +437,8 @@ class TeamTaskServiceImplTest {
         when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(ownerMember());
         TeamTask existing = sampleTask(TASK_ID, "负责人删");
         when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+        when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                .thenReturn(new DependencyImpactVO(0, 0));
 
         teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
 
@@ -678,6 +692,164 @@ class TeamTaskServiceImplTest {
 
         assertEquals(ErrorCode.TEAM_TASK_NOT_FOUND, ex.getCode());
         verify(teamTaskRepository, never()).save(any(TeamTask.class));
+    }
+
+    @Nested
+    @DisplayName("updateTask — DONE 前置校验（Lab3）")
+    class UpdateTaskDoneDependencyCheck {
+
+        @Test
+        void statusDone_callsRequireAllPredecessorsDone() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            TeamTask existing = sampleTask(TASK_ID, "t");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TeamTaskRequest req = sampleRequest(null);
+            req.setStatus(TeamTask.Status.DONE);
+
+            teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(teamTaskDependencyService).requireAllPredecessorsDone(TEAM_ID, TASK_ID);
+            assertEquals(TeamTask.Status.DONE, existing.getStatus());
+        }
+
+        @Test
+        void statusNotDone_skipsPredecessorCheck() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            TeamTask existing = sampleTask(TASK_ID, "t");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TeamTaskRequest req = sampleRequest(null);
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+
+            teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(teamTaskDependencyService, never()).requireAllPredecessorsDone(anyLong(), anyLong());
+        }
+
+        @Test
+        void blockedByDependency_doesNotApplyDone() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            TeamTask existing = sampleTask(TASK_ID, "t");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            doThrow(new BusinessException(ErrorCode.BLOCKED_BY_DEPENDENCY, "还有 1 个前置任务未完成"))
+                    .when(teamTaskDependencyService)
+                    .requireAllPredecessorsDone(TEAM_ID, TASK_ID);
+
+            TeamTaskRequest req = sampleRequest(null);
+            req.setStatus(TeamTask.Status.DONE);
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req));
+
+            assertEquals(ErrorCode.BLOCKED_BY_DEPENDENCY, ex.getCode());
+            assertEquals(TeamTask.Status.TODO, existing.getStatus());
+            verify(teamTaskRepository, never()).save(any(TeamTask.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("patchStatus — DONE 前置校验（Lab3）")
+    class PatchStatusDoneDependencyCheck {
+
+        @Test
+        void statusDone_callsRequireAllPredecessorsDone() {
+            when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+            doNothing()
+                    .when(teamPermissionService)
+                    .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+            TeamTask task = sampleTask(TASK_ID, "t");
+            task.setAssigneeId(USER_ID);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.DONE);
+
+            teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(teamTaskDependencyService).requireAllPredecessorsDone(TEAM_ID, TASK_ID);
+            assertEquals(TeamTask.Status.DONE, task.getStatus());
+        }
+
+        @Test
+        void statusNotDone_skipsPredecessorCheck() {
+            when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+            doNothing()
+                    .when(teamPermissionService)
+                    .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+            TeamTask task = sampleTask(TASK_ID, "t");
+            task.setAssigneeId(USER_ID);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+
+            teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(teamTaskDependencyService, never()).requireAllPredecessorsDone(anyLong(), anyLong());
+        }
+    }
+
+    @Nested
+    @DisplayName("deleteTask — 先 removeAllRelations 再 delete（Lab3）")
+    class DeleteTaskDependencyCleanup {
+
+        @Test
+        void removesRelationsBeforeDelete() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            TeamTask existing = sampleTask(TASK_ID, "待删");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                    .thenReturn(new DependencyImpactVO(1, 1));
+
+            teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
+
+            InOrder order = inOrder(teamTaskDependencyService, activityLogService, teamTaskRepository);
+            order.verify(teamTaskDependencyService).removeAllRelations(TEAM_ID, TASK_ID);
+            order.verify(activityLogService)
+                    .record(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq("TASK_DELETED"),
+                            eq("TEAM_TASK"),
+                            eq(TASK_ID),
+                            org.mockito.ArgumentMatchers.contains("\"totalRemoved\":2"));
+            order.verify(teamTaskRepository).delete(existing);
+        }
+
+        @Test
+        void noRelations_skipsActivityLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            TeamTask existing = sampleTask(TASK_ID, "无依赖");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                    .thenReturn(new DependencyImpactVO(0, 0));
+
+            teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
+
+            verify(activityLogService, never())
+                    .record(anyLong(), anyLong(), any(), any(), any(), any());
+            verify(teamTaskRepository).delete(existing);
+        }
+
+        @Test
+        void notFound_neverCallsRemoveAllRelations() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID));
+
+            verify(teamTaskDependencyService, never()).removeAllRelations(anyLong(), anyLong());
+            verify(teamTaskRepository, never()).delete(any(TeamTask.class));
+        }
     }
 
     private static TeamMember adminMember() {

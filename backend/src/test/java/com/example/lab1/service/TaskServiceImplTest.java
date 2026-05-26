@@ -3,21 +3,30 @@ package com.example.lab1.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.lab1.common.ErrorCode;
+import com.example.lab1.dto.DependencyImpactVO;
 import com.example.lab1.dto.PageResult;
 import com.example.lab1.dto.TaskRequest;
 import com.example.lab1.dto.TaskVO;
 import com.example.lab1.entity.Task;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TaskRepository;
+import com.example.lab1.service.PersonalTaskDependencyService;
 import com.example.lab1.service.impl.TaskServiceImpl;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -40,6 +49,9 @@ class TaskServiceImplTest {
 
     @Mock
     private TaskRepository taskRepository;
+
+    @Mock
+    private PersonalTaskDependencyService personalTaskDependencyService;
 
     @InjectMocks
     private TaskServiceImpl taskService;
@@ -125,5 +137,106 @@ class TaskServiceImplTest {
         assertEquals(42L, saved.getUserId());
         assertEquals("hello", saved.getTitle());
         assertEquals(Task.Status.DONE, saved.getStatus());
+    }
+
+    @Nested
+    @DisplayName("updateTask — DONE 前置校验")
+    class UpdateTaskDoneCheck {
+
+        private static final long USER_ID = 7L;
+        private static final long TASK_ID = 50L;
+
+        @Test
+        void statusDone_callsRequireAllPredecessorsDone() {
+            Task task = ownedTask(TASK_ID, USER_ID, Task.Status.TODO);
+            when(taskRepository.findByIdAndUserId(TASK_ID, USER_ID)).thenReturn(Optional.of(task));
+
+            taskService.updateTask(USER_ID, TASK_ID, requestWithStatus(Task.Status.DONE));
+
+            verify(personalTaskDependencyService).requireAllPredecessorsDone(TASK_ID);
+            assertEquals(Task.Status.DONE, task.getStatus());
+        }
+
+        @Test
+        void statusNotDone_skipsPredecessorCheck() {
+            Task task = ownedTask(TASK_ID, USER_ID, Task.Status.TODO);
+            when(taskRepository.findByIdAndUserId(TASK_ID, USER_ID)).thenReturn(Optional.of(task));
+
+            taskService.updateTask(USER_ID, TASK_ID, requestWithStatus(Task.Status.IN_PROGRESS));
+
+            verify(personalTaskDependencyService, never()).requireAllPredecessorsDone(anyLong());
+            assertEquals(Task.Status.IN_PROGRESS, task.getStatus());
+        }
+
+        @Test
+        void blockedByDependency_doesNotApplyDone() {
+            Task task = ownedTask(TASK_ID, USER_ID, Task.Status.TODO);
+            when(taskRepository.findByIdAndUserId(TASK_ID, USER_ID)).thenReturn(Optional.of(task));
+            doThrow(new BusinessException(ErrorCode.BLOCKED_BY_DEPENDENCY, "还有 1 个前置任务未完成"))
+                    .when(personalTaskDependencyService)
+                    .requireAllPredecessorsDone(TASK_ID);
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () ->
+                                    taskService.updateTask(
+                                            USER_ID, TASK_ID, requestWithStatus(Task.Status.DONE)));
+            assertEquals(ErrorCode.BLOCKED_BY_DEPENDENCY, ex.getCode());
+            assertEquals(Task.Status.TODO, task.getStatus());
+        }
+    }
+
+    @Nested
+    @DisplayName("deleteTask — 先 removeAllRelations 再 delete")
+    class DeleteTaskDependencyCleanup {
+
+        private static final long USER_ID = 7L;
+        private static final long TASK_ID = 60L;
+
+        @Test
+        void removesRelationsBeforeDelete() {
+            Task task = ownedTask(TASK_ID, USER_ID, Task.Status.TODO);
+            when(taskRepository.findByIdAndUserId(TASK_ID, USER_ID)).thenReturn(Optional.of(task));
+            when(personalTaskDependencyService.removeAllRelations(TASK_ID))
+                    .thenReturn(new DependencyImpactVO(1, 2));
+
+            taskService.deleteTask(USER_ID, TASK_ID);
+
+            InOrder order = inOrder(personalTaskDependencyService, taskRepository);
+            order.verify(personalTaskDependencyService).removeAllRelations(TASK_ID);
+            order.verify(taskRepository).delete(task);
+        }
+
+        @Test
+        void notFound_neverCallsRemoveAllRelations() {
+            when(taskRepository.findByIdAndUserId(TASK_ID, USER_ID)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    BusinessException.class, () -> taskService.deleteTask(USER_ID, TASK_ID));
+
+            verify(personalTaskDependencyService, never()).removeAllRelations(anyLong());
+            verify(taskRepository, never()).delete(any(Task.class));
+        }
+    }
+
+    private static Task ownedTask(long taskId, long userId, Task.Status status) {
+        Task task = new Task();
+        task.setId(taskId);
+        task.setUserId(userId);
+        task.setTitle("t");
+        task.setStatus(status);
+        task.setPriority(Task.Priority.MEDIUM);
+        task.setDueAt(LocalDateTime.of(2026, 6, 1, 12, 0));
+        return task;
+    }
+
+    private static TaskRequest requestWithStatus(Task.Status status) {
+        TaskRequest req = new TaskRequest();
+        req.setTitle("更新");
+        req.setStatus(status);
+        req.setPriority(Task.Priority.MEDIUM);
+        req.setDueAt(LocalDateTime.of(2026, 6, 1, 12, 0));
+        return req;
     }
 }
