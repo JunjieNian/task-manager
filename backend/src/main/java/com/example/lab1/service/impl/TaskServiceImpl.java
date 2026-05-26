@@ -8,6 +8,7 @@ import com.example.lab1.entity.Task;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TaskRepository;
 import com.example.lab1.repository.TaskSpecifications;
+import com.example.lab1.service.PersonalTaskDependencyService;
 import com.example.lab1.service.TaskService;
 
 import org.springframework.data.domain.Page;
@@ -29,9 +30,13 @@ public class TaskServiceImpl implements TaskService {
     private static final int MAX_PAGE_SIZE = 50;
 
     private final TaskRepository taskRepository;
+    private final PersonalTaskDependencyService personalTaskDependencyService;
 
-    public TaskServiceImpl(TaskRepository taskRepository) {
+    public TaskServiceImpl(
+            TaskRepository taskRepository,
+            PersonalTaskDependencyService personalTaskDependencyService) {
         this.taskRepository = taskRepository;
+        this.personalTaskDependencyService = personalTaskDependencyService;
     }
 
     @Override
@@ -78,6 +83,9 @@ public class TaskServiceImpl implements TaskService {
                 taskRepository
                         .findByIdAndUserId(taskId, userId)
                         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "任务不存在"));
+        if (request.getStatus() == Task.Status.DONE) {
+            personalTaskDependencyService.requireAllPredecessorsDone(taskId);
+        }
         applyRequest(task, request);
     }
 
@@ -88,6 +96,7 @@ public class TaskServiceImpl implements TaskService {
                 taskRepository
                         .findByIdAndUserId(taskId, userId)
                         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "任务不存在"));
+        personalTaskDependencyService.removeAllRelations(taskId);
         taskRepository.delete(task);
     }
 
