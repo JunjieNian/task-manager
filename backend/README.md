@@ -2,11 +2,19 @@
 
 ## 1. 模块简介
 
-本目录存放 Lab1 / Lab2 后端代码，负责提供：
+本目录存放 Lab1 / Lab2 / Lab3 后端代码，负责提供：
 
 - 用户注册、登录、获取当前用户
 - **个人任务**列表、详情、新建、更新、删除（`/api/tasks`）
-- **团队任务**与「我的任务」等 Lab2 接口（详见 `docs/api.md`）
+- **团队协作（Lab2）**：团队、成员、团队任务、「我的任务」等接口
+- **任务依赖（Lab3）**：
+  - 个人任务依赖：`/api/tasks/{taskId}/dependencies`
+  - 团队任务依赖：`/api/teams/{teamId}/tasks/{taskId}/dependencies`
+- **团队生命周期（Lab3）**：
+  - `POST /api/teams/{teamId}/leave`
+  - `POST /api/teams/{teamId}/transfer-owner`
+  - `DELETE /api/teams/{teamId}`
+- **团队活动日志（Lab3）**：`GET /api/teams/{teamId}/activities`
 - JWT 鉴权、统一错误响应
 
 后端当前默认要求：
@@ -204,7 +212,15 @@ mvn test
 
 测试说明：
 
-- 包含个人任务、团队任务、权限、仓储集成等用例（如 `TaskServiceImplTest`、`TeamTaskServiceImplTest`、`TeamTaskControllerWebTest`、`TeamTaskRepositoryIntegrationTest` 等）。
+- 包含个人任务、团队任务、权限、仓储集成、依赖管理、生命周期、活动日志等用例。
+- 代表性测试包括：
+  - `TaskServiceImplTest`、`TaskServiceImplIntegrationTest`
+  - `TeamTaskServiceImplTest`、`TeamTaskServiceImplIntegrationTest`
+  - `PersonalTaskDependencyServiceImplTest`、`TeamTaskDependencyServiceImplTest`
+  - `TeamLifecycleServiceImplTest`
+  - `TeamTaskControllerWebTest`、`TeamLifecycleControllerWebTest`
+  - `Lab3BackendTaskDependencyAcceptanceTest`
+  - `BackendTaskDependencyGlobalSmokeTest`
 - 部分集成测试使用**嵌入式 H2**（`pom.xml` 中 `test` 范围的 `h2` 依赖）；配置见 `src/test/resources/application-integrationtest.properties`。
 - 运行 `mvn test`**不需要**本机 MySQL 已启动；**运行应用**仍需要 MySQL 与 `lab1` 库（或由 JPA `ddl-auto` 建表）。
 
@@ -231,9 +247,25 @@ mvn compile
 
 ---
 
-## 10. 常见问题
+## 10. Lab3 相关实现提示
 
-### 10.1 启动时报 Java 版本过低
+- **依赖规则**：
+  - 添加依赖前会校验作用域（个人 / 团队）是否一致
+  - 会做环依赖检测
+  - 将任务置为 `DONE` 前会校验全部前置任务已完成
+- **生命周期规则**：
+  - Owner 不能直接调用 `leave`
+  - 转让所有权时目标用户必须是同团队 `Admin`
+  - 解散团队前会先写活动日志，再依赖外键级联清理成员 / 任务 / 依赖 / 日志
+- **统一异常映射**：
+  - `GlobalExceptionHandler` 负责统一响应体
+  - `BusinessExceptionHttpStatusMapper` 负责业务码到 HTTP 状态码的映射
+
+---
+
+## 11. 常见问题
+
+### 11.1 启动时报 Java 版本过低
 
 请确认：
 
@@ -242,7 +274,7 @@ mvn compile
 
 都指向 JDK 17。
 
-### 10.2 启动时报数据库连接失败
+### 11.2 启动时报数据库连接失败
 
 请检查：
 
@@ -250,6 +282,6 @@ mvn compile
 - `lab1` 数据库是否已创建
 - `application-local.yml` 中密码是否正确
 
-### 10.3 前端能打开但接口都失败
+### 11.3 前端能打开但接口都失败
 
 通常表示后端未成功启动，或前端代理目标端口与后端实际端口不一致。
