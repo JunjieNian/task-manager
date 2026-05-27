@@ -2,11 +2,21 @@
 
 ## 1. 项目简介
 
-本项目是软件工程课程 Lab1 起点的**前后端分离**实验仓库，在 Lab1 能力之上已增量扩展 **Lab2**（团队与团队任务等）。当前后端已覆盖：
+本项目是软件工程课程的软件工程实验仓库，采用**前后端分离**架构，从 Lab1 的个人任务管理逐步扩展到 Lab2 团队协作，并在当前主线中完成 **Lab3** 的依赖管理、团队生命周期与活动审计能力。当前仓库已落地的核心功能包括：
 
 - 用户注册、登录、JWT 登录状态维护
 - **个人任务**的创建、查看、修改、删除（用户间数据隔离）
-- **团队协作**：团队创建与成员管理（Owner/Admin/Member 三级权限）、团队任务 CRUD、「我的任务」跨团队聚合视图（详见 `docs/api.md`）
+- **团队协作**：团队创建与成员管理（Owner/Admin/Member 三级权限）、团队任务 CRUD、「我的任务」跨团队聚合视图
+- **任务依赖管理（Lab3）**：
+  - 个人任务前置依赖增删查
+  - 团队任务前置依赖增删查
+  - DONE 前置校验、环依赖检测、删除任务时依赖清理
+- **团队生命周期（Lab3）**：
+  - 成员主动离开团队
+  - Owner 移除成员
+  - Owner 转让所有权给 Admin
+  - Owner 解散团队
+- **团队活动日志（Lab3）**：记录任务、成员、依赖、生命周期相关关键操作
 
 项目代码采用前后端分离结构，前端使用 Vue 3 + Vite，后端使用 Spring Boot 3 + Spring Security + JPA，数据库使用 MySQL 8。
 
@@ -47,6 +57,9 @@ Lab1/
 ├─ docs/
 │  ├─ api.md
 │  ├─ database.md
+│  ├─ lab2_dev_plan.md
+│  ├─ lab3_dev_plan.md
+│  ├─ lab3_decisions.md
 │  ├─ team-role.md
 │  └─ team-rule.md
 ├─ backend/
@@ -170,9 +183,11 @@ mvn test
 
 ## 8. 文档入口
 
-- 接口文档：`docs/api.md`（含 Lab1 个人任务与 Lab2 团队相关约定）
+- 接口文档：`docs/api.md`（含 Lab1 / Lab2 / Lab3 的接口约定与错误码）
 - 数据库设计：`docs/database.md`
 - Lab2 开发方案：`docs/lab2_dev_plan.md`
+- Lab3 开发方案：`docs/lab3_dev_plan.md`
+- Lab3 设计决策：`docs/lab3_decisions.md`
 - 小组分工：`docs/team-role.md`
 - Git 协作规范：`docs/team-rule.md`
 - 前端说明：`frontend/README.md`
@@ -182,8 +197,9 @@ mvn test
 
 ## 9. 当前说明
 
+- 当前 `main` 已完成 **Lab3 主功能**，并合入依赖流程 / 参数校验 / 权限一致性相关 hotfix
 - 当前整合分支默认后端端口为 `8081`
 - 前端通过 `/api` 代理访问后端，无需在代码里写完整域名
 - 登录后 JWT 通过 HttpOnly Cookie 下发，前端使用 `withCredentials: true` 自动携带，刷新页面后通过 `/api/auth/me` 恢复登录状态
+- 任务依赖、团队生命周期、活动日志等 Lab3 规则以 `docs/api.md` 与 `docs/lab3_decisions.md` 为准
 - 接口与字段约定以 `docs/api.md` 为准；库表设计以 `docs/database.md` 与 `backend/src/main/resources/schema.sql` 为准
-
