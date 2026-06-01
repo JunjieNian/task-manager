@@ -325,13 +325,15 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
   - 追加 `personal_task_logs`
   - 追加 `team_task_logs`
 - `backend/src/main/java/com/example/lab1/`
+  - `entity/TaskLogAction.java`
+  - `entity/TaskLogTargetType.java`
   - `entity/PersonalTaskLog.java`
   - `entity/TeamTaskLog.java`
   - `repository/PersonalTaskLogRepository.java`
   - `repository/TeamTaskLogRepository.java`
   - `dto/TaskLogVO.java`
   - `service/TaskOperationLogService.java`
-  - `service/impl/TaskOperationLogServiceImpl.java`（先写骨架）
+  - `service/impl/TaskOperationLogServiceImpl.java`（完成日志表基础读写与权限兜底）
   - `controller/PersonalTaskLogController.java`
   - `controller/TeamTaskLogController.java`
 - 必要时补充枚举 / 常量文件，统一日志类型命名
@@ -344,7 +346,7 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 - 在
   - `frontend/src/views/TaskDetailView.vue`
   - `frontend/src/views/TeamSpaceView.vue`
-  中预留“操作记录”区域或组件挂载点
+  中接入“操作记录”区域挂载点
 
 **测试骨架**
 
@@ -357,8 +359,8 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 - 新建 `docs/lab4_dev_plan.md`
 - 建立并维护 `docs/lab4_test_cases.md`（原始测试用例表，由组长主责）
 - 预留 `docs/lab4_ai_notes.md`（AI 使用记录原始素材）
-- 更新 `docs/api.md`
-- 更新 `docs/database.md`
+- 更新 `docs/api.md`（锁定日志查询接口）
+- 更新 `docs/database.md`（锁定日志表结构）
 
 #### `feature/lab4-integration` 负责内容
 
@@ -379,11 +381,12 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 
 **主要文件**
 
-- `service/impl/TaskOperationLogServiceImpl.java`（个人任务部分）
+- `service/impl/TaskOperationLogServiceImpl.java`（个人任务日志写入接入部分）
 - `controller/PersonalTaskLogController.java`
 - `service/impl/TaskServiceImpl.java`
 - 如最终版做依赖日志，则修改 `service/impl/PersonalTaskDependencyServiceImpl.java`
-- 对应测试文件
+- `backend/src/test/java/com/example/lab1/service/TaskOperationLogServiceImplTest.java`
+- `backend/src/test/java/com/example/lab1/controller/PersonalTaskLogControllerWebTest.java`
 
 **阶段目标**
 
@@ -395,6 +398,7 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
    - 修改基本信息日志
    - 删除任务日志
    - 个人任务依赖变更日志（可选）
+   - 完善个人任务日志单测与接口测试
 
 ### 8.4 成员 C：`feature/backend-team-task-log`
 
@@ -407,12 +411,13 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 
 **主要文件**
 
-- `service/impl/TaskOperationLogServiceImpl.java`（团队任务部分）
+- `service/impl/TaskOperationLogServiceImpl.java`（团队任务日志写入接入部分）
 - `controller/TeamTaskLogController.java`
 - `service/impl/TeamTaskServiceImpl.java`
 - 如做高级日志，再改：
   - `service/impl/TeamTaskDependencyServiceImpl.java`
   - `service/impl/TeamLifecycleServiceImpl.java`
+- `backend/src/test/java/com/example/lab1/controller/TeamTaskLogControllerWebTest.java`
 
 **阶段目标**
 
@@ -425,6 +430,7 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
    - 修改负责人日志
    - 删除任务日志
    - 依赖变更 / 成员离队导致 unassign 日志（可选）
+   - 完善团队任务日志接口测试
 
 ### 8.5 成员 D：`feature/frontend-task-log`
 
@@ -449,6 +455,7 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 - 每条日志能看懂“谁在什么时候做了什么”；
 - 无日志时显示“暂无操作记录”；
 - 接口 403 / 404 时给出合理提示，不出现空白报错。
+- 保持当前 init 阶段的“空日志可展示、后续接写日志即生效”的前端结构。
 
 ### 8.6 成员 E：`feature/lab4-quality`
 
@@ -461,12 +468,23 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 **主要产出**
 
 - 配合维护 `docs/lab4_test_cases.md`
+- 协助维护 `docs/lab4_ai_notes.md`
 - 至少 4 条可验证截图
 - 自动化测试补充：
   - 一个业务层单元测试
   - 一个日志接口测试
   - 一个无权限异常测试
   - 一个 Lab1~Lab3 回归测试
+
+### 8.7 文件归属边界（init 后全员遵守）
+
+| 分支 | 负责人 | 主要文件归属 | 说明 |
+|---|---|---|---|
+| `feature/lab4-init` / `feature/lab4-integration` | 组长 | `schema.sql`、日志实体/仓储/VO/Service/Controller 骨架、`taskLog` 前端骨架、`docs/lab4_dev_plan.md`、`docs/lab4_test_cases.md`、`docs/lab4_ai_notes.md`、`docs/api.md`、`docs/database.md` | 只做初始化、契约锁定与最终收口 |
+| `feature/backend-personal-task-log` | 成员 B | `TaskServiceImpl.java`、`PersonalTaskDependencyServiceImpl.java`、`TaskOperationLogServiceImpl.java`（个人任务接入段）、`PersonalTaskLogControllerWebTest.java`、`TaskOperationLogServiceImplTest.java` | 负责个人任务日志落点 |
+| `feature/backend-team-task-log` | 成员 C | `TeamTaskServiceImpl.java`、`TeamTaskDependencyServiceImpl.java`、`TeamLifecycleServiceImpl.java`、`TaskOperationLogServiceImpl.java`（团队任务接入段）、`TeamTaskLogControllerWebTest.java` | 负责团队任务日志落点 |
+| `feature/frontend-task-log` | 成员 D | `frontend/src/api/taskLog.js`、`frontend/src/stores/taskLog.js`、`frontend/src/components/TaskLogList.vue`、`TaskDetailView.vue`、`TeamSpaceView.vue` | 负责日志展示与前端交互 |
+| `feature/lab4-quality` | 成员 E | `docs/lab4_test_cases.md`、`docs/lab4_ai_notes.md`、相关测试补充文件、README 测试说明素材 | 负责测试材料、截图和质量收口配合 |
 
 **建议配合组长把 12 条测试用例先按类别分桶**
 
