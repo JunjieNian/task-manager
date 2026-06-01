@@ -530,3 +530,56 @@ Service 层（防御性双保险）：删除任务前显式调用
 1. 写活动日志（"任务 X 被删除，已解除 N 条依赖"）；
 2. 给前端返回 `DependencyImpactVO` 受影响计数。
 
+---
+
+## 15. Lab4：任务操作日志表（init 草案）
+
+> 设计依据：`docs/lab4_dev_plan.md` §5 / §6。  
+> 当前 init 阶段先锁定表结构与查询接口，后续由个人任务、团队任务、依赖和生命周期分支接入写日志逻辑。
+
+### 15.1 `personal_task_logs`
+
+| 字段名 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| id | BIGINT | 主键，自增 | 日志主键 |
+| task_id | BIGINT | 非空 | 个人任务 ID |
+| owner_user_id | BIGINT | 非空 | 任务 owner，用于权限过滤 |
+| actor_id | BIGINT | 非空 | 实际操作人 |
+| actor_name_snapshot | VARCHAR(100) | 非空 | 操作人用户名快照 |
+| action | VARCHAR(64) | 非空 | 动作语义 key，如 `TASK_CREATED` |
+| target_type | VARCHAR(32) | 非空 | 目标对象类型，如 `PERSONAL_TASK` |
+| summary | VARCHAR(255) | 非空 | 前端可直接展示的简要摘要 |
+| detail_json | TEXT | 可空 | 结构化 before / after 细节 |
+| task_title_snapshot | VARCHAR(100) | 可空 | 任务标题快照 |
+| created_at | DATETIME | 非空 | 创建时间 |
+
+索引：
+- `idx_ptl_task_created (task_id, created_at)`
+- `idx_ptl_owner_created (owner_user_id, created_at)`
+
+说明：
+- 为保留删除任务后的历史记录，本表不对 `tasks.id` 建级联删除外键。
+
+### 15.2 `team_task_logs`
+
+| 字段名 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| id | BIGINT | 主键，自增 | 日志主键 |
+| team_id | BIGINT | 非空 | 所属团队 |
+| task_id | BIGINT | 非空 | 团队任务 ID |
+| actor_id | BIGINT | 非空 | 实际操作人 |
+| actor_name_snapshot | VARCHAR(100) | 非空 | 操作人用户名快照 |
+| action | VARCHAR(64) | 非空 | 动作语义 key，如 `TASK_STATUS_CHANGED` |
+| target_type | VARCHAR(32) | 非空 | 目标对象类型，如 `TEAM_TASK` |
+| summary | VARCHAR(255) | 非空 | 前端可直接展示的简要摘要 |
+| detail_json | TEXT | 可空 | 结构化 before / after 细节 |
+| task_title_snapshot | VARCHAR(100) | 可空 | 任务标题快照 |
+| created_at | DATETIME | 非空 | 创建时间 |
+
+索引：
+- `idx_ttl_team_task_created (team_id, task_id, created_at)`
+- `idx_ttl_team_created (team_id, created_at)`
+
+说明：
+- 查询维度按 `team_id + task_id` 组合过滤；
+- 为保留删除后的历史记录，本表不对 `team_tasks.id` 建级联删除外键。
