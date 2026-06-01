@@ -165,3 +165,51 @@ CREATE TABLE IF NOT EXISTS team_activities (
         REFERENCES teams(id) ON DELETE CASCADE,
     INDEX idx_ta_team_created (team_id, created_at)
 );
+
+-- =======================================================
+-- 以下为 Lab4 增量段（任务操作日志）
+-- 设计依据：docs/lab4_dev_plan.md §5 / §6
+-- 注意：为保留删除后的历史记录，日志表不对 tasks / team_tasks 建级联外键
+-- =======================================================
+
+-- -------------------------------------------------------
+-- personal_task_logs 表（Lab4 新增）
+-- 个人任务关键操作日志；owner_user_id 用于权限过滤
+-- -------------------------------------------------------
+CREATE TABLE IF NOT EXISTS personal_task_logs (
+    id                  BIGINT       NOT NULL AUTO_INCREMENT,
+    task_id             BIGINT       NOT NULL,
+    owner_user_id       BIGINT       NOT NULL,
+    actor_id            BIGINT       NOT NULL,
+    actor_name_snapshot VARCHAR(100) NOT NULL,
+    action              VARCHAR(64)  NOT NULL,
+    target_type         VARCHAR(32)  NOT NULL,
+    summary             VARCHAR(255) NOT NULL,
+    detail_json         TEXT,
+    task_title_snapshot VARCHAR(100),
+    created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    INDEX idx_ptl_task_created  (task_id, created_at),
+    INDEX idx_ptl_owner_created (owner_user_id, created_at)
+);
+
+-- -------------------------------------------------------
+-- team_task_logs 表（Lab4 新增）
+-- 团队任务关键操作日志；team_id + task_id 用于权限过滤与日志查询
+-- -------------------------------------------------------
+CREATE TABLE IF NOT EXISTS team_task_logs (
+    id                  BIGINT       NOT NULL AUTO_INCREMENT,
+    team_id             BIGINT       NOT NULL,
+    task_id             BIGINT       NOT NULL,
+    actor_id            BIGINT       NOT NULL,
+    actor_name_snapshot VARCHAR(100) NOT NULL,
+    action              VARCHAR(64)  NOT NULL,
+    target_type         VARCHAR(32)  NOT NULL,
+    summary             VARCHAR(255) NOT NULL,
+    detail_json         TEXT,
+    task_title_snapshot VARCHAR(100),
+    created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    INDEX idx_ttl_team_task_created (team_id, task_id, created_at),
+    INDEX idx_ttl_team_created      (team_id, created_at)
+);

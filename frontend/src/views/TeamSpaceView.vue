@@ -230,6 +230,15 @@
             @changed="handleDependencyChanged"
           />
         </div>
+
+        <div class="drawer-log-section">
+          <h4 class="drawer-log-title">操作记录</h4>
+          <TaskLogList
+            scope="team"
+            :team-id="teamId"
+            :task-id="selectedTask.id"
+          />
+        </div>
       </template>
     </el-drawer>
 
@@ -293,6 +302,7 @@ import { teamTaskApi } from '@/api/teamTask'
 import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
 import MemberRoleDialog from '@/components/MemberRoleDialog.vue'
 import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
+import TaskLogList from '@/components/TaskLogList.vue'
 import TransferOwnerDialog from '@/components/TransferOwnerDialog.vue'
 import TeamActivityList from '@/components/TeamActivityList.vue'
 import { shouldShowNetworkError } from '@/utils/requestError'
@@ -650,6 +660,17 @@ const onTransferDone = async () => {
 }
 
 .drawer-dep-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.drawer-log-section {
+  margin-top: 20px;
+}
+
+.drawer-log-title {
   margin: 0 0 12px;
   font-size: 15px;
   font-weight: 600;

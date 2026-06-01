@@ -120,7 +120,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void constraintViolation_returns400WithValidationMessage() throws Exception {
-        mockMvc.perform(get("/__probe/positive-path/0"))
+        mockMvc.perform(get("/__probe/constraint-violation"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
                 .andExpect(jsonPath("$.message").value("参数校验失败"));

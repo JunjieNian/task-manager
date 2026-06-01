@@ -1141,6 +1141,8 @@ HTTP 状态码与 `BusinessExceptionHttpStatusMapper` 一致（如 `60301`/`6030
 | Lab3-Lifecycle | POST | /api/teams/{teamId}/transfer-owner | 转让所有权（Owner） |
 | Lab3-Lifecycle | DELETE | /api/teams/{teamId} | 解散团队（Owner） |
 | Lab3-Activity | GET | /api/teams/{teamId}/activities | 团队活动日志（成员，分页） |
+| Lab4-TaskLog | GET | /api/tasks/{taskId}/logs | 个人任务操作日志（任务 owner，limit 可选） |
+| Lab4-TaskLog | GET | /api/teams/{teamId}/tasks/{taskId}/logs | 团队任务操作日志（成员，limit 可选） |
 
 ---
 
@@ -1215,3 +1217,42 @@ GET /api/teams/{teamId}/activities  [Member]    query: limit (≤200, 默认 50)
 | `DELETE /api/teams/{teamId}/members/{userId}` | 自动 unassign 该用户的任务 + 写活动日志 |
 | `PUT    /api/tasks/{id}` | DONE 时校验前置（个人任务） |
 | `DELETE /api/tasks/{id}` | 级联清理个人任务依赖 |
+
+---
+
+## Lab4 接口增量（init 草案）
+
+> 设计依据：`docs/lab4_dev_plan.md` §6。  
+> 当前 `feature/lab4-init` 已锁定“日志查询接口 + 前端挂载点 + 日志表读写服务骨架”，
+> 具体日志写入接入将在后续功能分支完成。
+
+### 任务操作日志
+
+```
+GET /api/tasks/{taskId}/logs                           [Personal task owner]
+GET /api/teams/{teamId}/tasks/{taskId}/logs           [Team member]
+```
+
+查询参数：
+
+- `limit`：可选，默认 `20`，最大 `100`
+
+返回字段（`TaskLogVO`）：
+
+- `id`
+- `taskId`
+- `teamId`
+- `actorId`
+- `actorName`
+- `action`
+- `targetType`
+- `summary`
+- `detailJson`
+- `taskTitleSnapshot`
+- `createdAt`
+
+权限说明：
+
+- 个人任务日志仅任务 owner 可查看；
+- 团队任务日志仅当前仍属于该团队、且有权查看该任务的用户可查看；
+- 无权限访问不能只依赖前端隐藏按钮，后端必须返回合理错误。
