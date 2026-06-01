@@ -63,6 +63,14 @@
             :editable="true"
           />
         </div>
+
+        <div class="task-log-section">
+          <h3>操作记录</h3>
+          <TaskLogList
+            scope="personal"
+            :task-id="taskId"
+          />
+        </div>
       </template>
 
       <el-empty v-else-if="!taskStore.loading" description="任务不存在" />
@@ -79,6 +87,7 @@ import { formatDateTime } from '@/utils/date'
 import { shouldShowNetworkError } from '@/utils/requestError'
 import { statusLabel, statusTagType, priorityLabel, priorityTagType } from '@/constants/task'
 import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
+import TaskLogList from '@/components/TaskLogList.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -172,7 +181,12 @@ async function handleQuickStatus() {
   margin-top: var(--space-4);
 }
 
-.task-dependency-section h3 {
+.task-log-section {
+  margin-top: var(--space-4);
+}
+
+.task-dependency-section h3,
+.task-log-section h3 {
   margin: 0 0 var(--space-2);
   font-size: 15px;
   font-weight: 600;
