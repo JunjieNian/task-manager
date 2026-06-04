@@ -5,10 +5,14 @@ import com.example.lab1.dto.PageResult;
 import com.example.lab1.dto.TaskRequest;
 import com.example.lab1.dto.TaskVO;
 import com.example.lab1.entity.Task;
+import com.example.lab1.entity.TaskLogAction;
+import com.example.lab1.entity.TaskLogTargetType;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TaskRepository;
 import com.example.lab1.repository.TaskSpecifications;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.PersonalTaskDependencyService;
+import com.example.lab1.service.TaskOperationLogService;
 import com.example.lab1.service.TaskService;
 
 import org.springframework.data.domain.Page;
@@ -31,12 +35,18 @@ public class TaskServiceImpl implements TaskService {
 
     private final TaskRepository taskRepository;
     private final PersonalTaskDependencyService personalTaskDependencyService;
+    private final TaskOperationLogService taskOperationLogService;
+    private final CurrentUserIdProvider currentUserIdProvider;
 
     public TaskServiceImpl(
             TaskRepository taskRepository,
-            PersonalTaskDependencyService personalTaskDependencyService) {
+            PersonalTaskDependencyService personalTaskDependencyService,
+            TaskOperationLogService taskOperationLogService,
+            CurrentUserIdProvider currentUserIdProvider) {
         this.taskRepository = taskRepository;
         this.personalTaskDependencyService = personalTaskDependencyService;
+        this.taskOperationLogService = taskOperationLogService;
+        this.currentUserIdProvider = currentUserIdProvider;
     }
 
     @Override
@@ -73,6 +83,19 @@ public class TaskServiceImpl implements TaskService {
         task.setUserId(userId);
         applyRequest(task, request);
         taskRepository.save(task);
+
+        // 记录创建任务操作日志
+        taskOperationLogService.recordPersonalTaskAction(
+                userId,                                     // ownerUserId
+                currentUserIdProvider.currentUserId(),     // actorId（后端安全获取，不信任前端）
+                task.getId(),
+                TaskLogAction.TASK_CREATED,
+                TaskLogTargetType.PERSONAL_TASK,
+                task.getTitle(),                            // taskTitleSnapshot
+                "创建了任务",                                // summary
+                null                                        // detailJson 暂不填充细节
+        );
+
         return task.getId();
     }
 
