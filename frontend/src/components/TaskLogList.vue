@@ -9,6 +9,7 @@
       <el-icon><WarningFilled /></el-icon>
       <span>{{ errorMessage }}</span>
       <el-button
+        v-if="canRetry"
         class="task-log-state__retry"
         size="small"
         :icon="RefreshRight"
@@ -69,6 +70,10 @@ const props = defineProps({
 const taskLogStore = useTaskLogStore()
 const loading = ref(false)
 const errorMessage = ref('')
+const errorType = ref('')
+
+const PERMISSION_ERROR_CODES = new Set([40300, 60301, 60302, 60303, 60304, 60308])
+const NOT_FOUND_ERROR_CODES = new Set([40400, 60401, 60402, 60404])
 
 const logs = computed(() => {
   if (props.scope === 'team') {
@@ -77,16 +82,52 @@ const logs = computed(() => {
   return taskLogStore.personalLogs(props.taskId)
 })
 
+const canRetry = computed(() => errorType.value === 'request')
+
+function setError(type, message) {
+  errorType.value = type
+  errorMessage.value = message
+}
+
+function errorStatus(error) {
+  return error?.response?.status
+}
+
+function errorCode(error) {
+  const code = error?.code ?? error?.response?.data?.code
+  return Number(code)
+}
+
+function setRequestError(error) {
+  const status = errorStatus(error)
+  const code = errorCode(error)
+
+  if (status === 403 || PERMISSION_ERROR_CODES.has(code)) {
+    setError('permission', '无权限查看操作记录')
+    return
+  }
+
+  if (status === 404 || NOT_FOUND_ERROR_CODES.has(code)) {
+    setError('not-found', '任务不存在或无法访问')
+    return
+  }
+
+  setError('request', '操作记录加载失败，请稍后重试')
+}
+
 async function loadLogs() {
   if (!props.taskId) {
+    setError('config', '缺少任务信息，无法加载操作记录')
     return
   }
   if (props.scope === 'team' && !props.teamId) {
+    setError('config', '缺少团队信息，无法加载操作记录')
     return
   }
 
   loading.value = true
   errorMessage.value = ''
+  errorType.value = ''
 
   try {
     if (props.scope === 'team') {
@@ -95,7 +136,7 @@ async function loadLogs() {
       await taskLogStore.fetchPersonal(props.taskId)
     }
   } catch (error) {
-    errorMessage.value = error?.message || '操作记录加载失败'
+    setRequestError(error)
   } finally {
     loading.value = false
   }
