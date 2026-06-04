@@ -199,6 +199,7 @@
       :title="selectedTask?.title || '任务详情'"
       size="440px"
       direction="rtl"
+      @opened="handleTaskDetailOpened"
     >
       <template v-if="selectedTask">
         <el-descriptions :column="1" border size="small">
@@ -234,6 +235,7 @@
         <div class="drawer-log-section">
           <h4 class="drawer-log-title">操作记录</h4>
           <TaskLogList
+            ref="taskLogListRef"
             scope="team"
             :team-id="teamId"
             :task-id="selectedTask.id"
@@ -255,7 +257,7 @@
       :task="editingTask"
       :team-id="teamId"
       :members="members"
-      @task-updated="fetchTasks"
+      @task-updated="handleTaskUpdated"
     />
 
     <MemberRoleDialog
@@ -337,6 +339,7 @@ const memberDialogVisible = ref(false)
 const memberLoading = ref(false)
 const selectedTask = ref(null)
 const taskDetailVisible = ref(false)
+const taskLogListRef = ref(null)
 const memberFormRef = ref(null)
 const memberForm = reactive({ username: '' })
 
@@ -391,6 +394,13 @@ const fetchTasks = async () => {
   try {
     const res = await teamTaskApi.list(teamId.value)
     tasks.value = res.data || []
+
+    if (selectedTask.value) {
+      const refreshedTask = tasks.value.find(task => task.id === selectedTask.value.id)
+      selectedTask.value = refreshedTask || null
+      taskDetailVisible.value = Boolean(refreshedTask) && taskDetailVisible.value
+    }
+
     await loadTeamDependencyBadges()
     openTaskFromRouteQuery()
   } catch (error) {
@@ -478,6 +488,15 @@ const openTaskDetail = (task) => {
   taskDetailVisible.value = true
 }
 
+const refreshSelectedTaskLog = async (taskId = selectedTask.value?.id) => {
+  if (!taskDetailVisible.value || !taskId || selectedTask.value?.id !== taskId) return
+  await taskLogListRef.value?.reload()
+}
+
+const handleTaskDetailOpened = async () => {
+  await refreshSelectedTaskLog()
+}
+
 const openTaskFromRouteQuery = async () => {
   const routeTaskId = Number(route.query.taskId)
   if (!routeTaskId) return
@@ -494,7 +513,15 @@ const openTaskFromRouteQuery = async () => {
 }
 
 const handleDependencyChanged = async () => {
+  const taskId = selectedTask.value?.id
   await fetchTasks()
+  await refreshSelectedTaskLog(taskId)
+}
+
+const handleTaskUpdated = async () => {
+  const taskId = editingTask.value?.id
+  await fetchTasks()
+  await refreshSelectedTaskLog(taskId)
 }
 
 const completeTask = async (task) => {
@@ -502,6 +529,7 @@ const completeTask = async (task) => {
     await teamTaskApi.patchStatus(teamId.value, task.id, { status: 'DONE' })
     ElMessage.success('任务已完成')
     await fetchTasks()
+    await refreshSelectedTaskLog(task.id)
   } catch (err) {
     if (shouldShowNetworkError(err)) {
       ElMessage.error('操作失败')
@@ -568,6 +596,7 @@ const changeTaskStatus = async (task) => {
     await teamTaskApi.patchStatus(teamId.value, task.id, { status: nextStatus })
     ElMessage.success('任务状态已更新')
     await fetchTasks()
+    await refreshSelectedTaskLog(task.id)
   } catch (err) {
     if (shouldShowNetworkError(err)) {
       ElMessage.error('更新状态失败')
