@@ -26,9 +26,8 @@ function normalizeTaskLogs(logs) {
     return []
   }
 
-  return logs
-    .map(normalizeTaskLog)
-    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+  // 日志接口已按 createdAt DESC, id DESC 返回，保留服务端稳定顺序。
+  return logs.map(normalizeTaskLog)
 }
 
 export const useTaskLogStore = defineStore('taskLog', {

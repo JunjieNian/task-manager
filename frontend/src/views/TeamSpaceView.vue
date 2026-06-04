@@ -199,7 +199,6 @@
       :title="selectedTask?.title || '任务详情'"
       size="440px"
       direction="rtl"
-      @opened="handleTaskDetailOpened"
     >
       <template v-if="selectedTask">
         <el-descriptions :column="1" border size="small">
@@ -491,10 +490,6 @@ const openTaskDetail = (task) => {
 const refreshSelectedTaskLog = async (taskId = selectedTask.value?.id) => {
   if (!taskDetailVisible.value || !taskId || selectedTask.value?.id !== taskId) return
   await taskLogListRef.value?.reload()
-}
-
-const handleTaskDetailOpened = async () => {
-  await refreshSelectedTaskLog()
 }
 
 const openTaskFromRouteQuery = async () => {
