@@ -86,14 +86,14 @@ public class TaskServiceImpl implements TaskService {
 
         // 记录创建任务操作日志
         taskOperationLogService.recordPersonalTaskAction(
-                userId,                                     // ownerUserId
-                currentUserIdProvider.currentUserId(),     // actorId（后端安全获取，不信任前端）
+                userId,
+                currentUserIdProvider.currentUserId(),
                 task.getId(),
                 TaskLogAction.TASK_CREATED,
                 TaskLogTargetType.PERSONAL_TASK,
-                task.getTitle(),                            // taskTitleSnapshot
-                "创建了任务",                                // summary
-                null                                        // detailJson 暂不填充细节
+                task.getTitle(),
+                "创建了任务",
+                null
         );
 
         return task.getId();
@@ -109,7 +109,26 @@ public class TaskServiceImpl implements TaskService {
         if (request.getStatus() == Task.Status.DONE) {
             personalTaskDependencyService.requireAllPredecessorsDone(taskId);
         }
+
+        // 保存旧状态，用于判断状态是否发生变更
+        Task.Status oldStatus = task.getStatus();
+
+        // 应用修改（此时 task 对象的字段会被覆盖）
         applyRequest(task, request);
+
+        // 如果状态发生了变化，记录状态变更日志
+        if (oldStatus != task.getStatus()) {
+            taskOperationLogService.recordPersonalTaskAction(
+                    userId,
+                    currentUserIdProvider.currentUserId(),
+                    task.getId(),
+                    TaskLogAction.TASK_STATUS_CHANGED,
+                    TaskLogTargetType.PERSONAL_TASK,
+                    task.getTitle(),
+                    "将任务状态从 " + oldStatus + " 改为 " + task.getStatus(),
+                    "{\"oldStatus\":\"" + oldStatus + "\",\"newStatus\":\"" + task.getStatus() + "\"}"
+            );
+        }
     }
 
     @Override
