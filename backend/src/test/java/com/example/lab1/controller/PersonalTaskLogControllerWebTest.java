@@ -1,13 +1,142 @@
 package com.example.lab1.controller;
 
-/**
- * {@link PersonalTaskLogController} Web 测试骨架（Lab4 init）。
- *
- * <p>建议后续补充：
- * <ul>
- *   <li>任务 owner 查询成功</li>
- *   <li>非 owner 查询被拒绝</li>
- *   <li>taskId 非法参数</li>
- * </ul>
- */
-class PersonalTaskLogControllerWebTest {}
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.example.lab1.common.ErrorCode;
+import com.example.lab1.dto.TaskLogVO;
+import com.example.lab1.entity.TaskLogAction;
+import com.example.lab1.entity.TaskLogTargetType;
+import com.example.lab1.exception.BusinessException;
+import com.example.lab1.exception.GlobalExceptionHandler;
+import com.example.lab1.security.CurrentUserIdProvider;
+import com.example.lab1.service.TaskOperationLogService;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.List;
+
+@WebMvcTest(controllers = PersonalTaskLogController.class)
+@AutoConfigureMockMvc(addFilters = false)
+@Import(GlobalExceptionHandler.class)
+class PersonalTaskLogControllerWebTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private TaskOperationLogService taskOperationLogService;
+
+    @MockBean
+    private CurrentUserIdProvider currentUserIdProvider;
+
+    private static final long USER_ID = 1L;
+    private static final long TASK_ID = 100L;
+
+    @Test
+    void listPersonalLogs_ownerSuccess() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        TaskLogVO log1 = createLogVO(1L, "创建了任务", TaskLogAction.TASK_CREATED,
+                LocalDateTime.of(2026, 6, 1, 10, 0));
+        TaskLogVO log2 = createLogVO(2L, "将任务状态从 TODO 改为 IN_PROGRESS",
+                TaskLogAction.TASK_STATUS_CHANGED,
+                LocalDateTime.of(2026, 6, 1, 11, 0));
+        List<TaskLogVO> logs = List.of(log2, log1);
+
+        when(taskOperationLogService.listPersonalTaskLogs(USER_ID, TASK_ID, 20)).thenReturn(logs);
+
+        mockMvc.perform(get("/api/tasks/{taskId}/logs", TASK_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("success"))
+                .andExpect(jsonPath("$.data", hasSize(2)))
+                .andExpect(jsonPath("$.data[0].id").value(2))
+                .andExpect(jsonPath("$.data[0].action").value("TASK_STATUS_CHANGED"))
+                .andExpect(jsonPath("$.data[0].summary").value("将任务状态从 TODO 改为 IN_PROGRESS"))
+                .andExpect(jsonPath("$.data[1].id").value(1))
+                .andExpect(jsonPath("$.data[1].action").value("TASK_CREATED"))
+                .andExpect(jsonPath("$.data[1].summary").value("创建了任务"));
+    }
+
+    @Test
+    void listPersonalLogs_ownerEmpty() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(taskOperationLogService.listPersonalTaskLogs(USER_ID, TASK_ID, 20))
+                .thenReturn(Collections.emptyList());
+
+        mockMvc.perform(get("/api/tasks/{taskId}/logs", TASK_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data").isArray())
+                .andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    void listPersonalLogs_notOwnerReturnsNotFound() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(taskOperationLogService.listPersonalTaskLogs(USER_ID, TASK_ID, 20))
+                .thenThrow(new BusinessException(ErrorCode.NOT_FOUND, "任务不存在"));
+
+        mockMvc.perform(get("/api/tasks/{taskId}/logs", TASK_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(ErrorCode.NOT_FOUND))
+                .andExpect(jsonPath("$.message").value("任务不存在"))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void listPersonalLogs_invalidTaskId_negative() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+        mockMvc.perform(get("/api/tasks/{taskId}/logs", -1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.PARAM_ERROR))
+                .andExpect(jsonPath("$.message").value("参数校验失败"))
+                .andExpect(jsonPath("$.data").value(notNullValue())); // 只要有错误详情即可
+    }
+
+    @Test
+    void listPersonalLogs_customLimit() throws Exception {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        int customLimit = 5;
+        when(taskOperationLogService.listPersonalTaskLogs(USER_ID, TASK_ID, customLimit))
+                .thenReturn(Collections.emptyList());
+
+        mockMvc.perform(get("/api/tasks/{taskId}/logs", TASK_ID)
+                        .param("limit", String.valueOf(customLimit)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+    }
+
+    private TaskLogVO createLogVO(long id, String summary, TaskLogAction action, LocalDateTime createdAt) {
+        TaskLogVO vo = new TaskLogVO();
+        vo.setId(id);
+        vo.setTaskId(TASK_ID);
+        vo.setTeamId(null);
+        vo.setActorId(USER_ID);
+        vo.setActorName("test_user");
+        vo.setAction(action);
+        vo.setTargetType(TaskLogTargetType.PERSONAL_TASK);
+        vo.setSummary(summary);
+        vo.setDetailJson(null);
+        vo.setTaskTitleSnapshot("测试任务");
+        vo.setCreatedAt(createdAt);
+        return vo;
+    }
+}
