@@ -61,12 +61,14 @@
             scope="personal"
             :task-id="taskId"
             :editable="true"
+            @changed="handleDependencyChanged"
           />
         </div>
 
         <div class="task-log-section">
           <h3>操作记录</h3>
           <TaskLogList
+            ref="taskLogListRef"
             scope="personal"
             :task-id="taskId"
           />
@@ -96,6 +98,7 @@ const taskStore = useTaskStore()
 const taskId = computed(() => route.params.id)
 const task = computed(() => taskStore.currentTask)
 const statusLoading = ref(false)
+const taskLogListRef = ref(null)
 
 /** 页面挂载时根据路由参数加载任务详情 */
 onMounted(async () => {
@@ -121,6 +124,7 @@ async function handleQuickStatus() {
     if (res.code === 0) {
       ElMessage.success(successMessage)
       await taskStore.fetchTask(taskId.value)
+      await taskLogListRef.value?.reload()
     }
   } catch (err) {
     if (shouldShowNetworkError(err)) {
@@ -130,6 +134,10 @@ async function handleQuickStatus() {
   } finally {
     statusLoading.value = false
   }
+}
+
+async function handleDependencyChanged() {
+  await taskLogListRef.value?.reload()
 }
 </script>
 

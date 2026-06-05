@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { taskLogApi } from '@/api/taskLog'
 
 function teamKey(teamId, taskId) {
-  return `${teamId}:${taskId}`
+  return `${String(teamId)}:${String(taskId)}`
 }
 
 function normalizeTaskLog(log = {}) {
@@ -21,27 +21,41 @@ function normalizeTaskLog(log = {}) {
   }
 }
 
+function normalizeTaskLogs(logs) {
+  if (!Array.isArray(logs)) {
+    return []
+  }
+
+  // 日志接口已按 createdAt DESC, id DESC 返回，保留服务端稳定顺序。
+  return logs.map(normalizeTaskLog)
+}
+
 export const useTaskLogStore = defineStore('taskLog', {
   state: () => ({
     personal: {},
     team: {}
   }),
+  getters: {
+    personalLogs: state => taskId => state.personal[String(taskId)] || [],
+    teamLogs: state => (teamId, taskId) => state.team[teamKey(teamId, taskId)] || []
+  },
   actions: {
     async fetchPersonal(taskId, params = {}) {
       const res = await taskLogApi.listPersonal(taskId, params)
-      this.personal[String(taskId)] = Array.isArray(res.data)
-        ? res.data.map(normalizeTaskLog)
-        : []
-      return this.personal[String(taskId)]
+      const key = String(taskId)
+      const logs = normalizeTaskLogs(res.data)
+
+      this.personal[key] = logs
+      return logs
     },
 
     async fetchTeam(teamId, taskId, params = {}) {
       const key = teamKey(teamId, taskId)
       const res = await taskLogApi.listTeam(teamId, taskId, params)
-      this.team[key] = Array.isArray(res.data)
-        ? res.data.map(normalizeTaskLog)
-        : []
-      return this.team[key]
+      const logs = normalizeTaskLogs(res.data)
+
+      this.team[key] = logs
+      return logs
     }
   }
 })
