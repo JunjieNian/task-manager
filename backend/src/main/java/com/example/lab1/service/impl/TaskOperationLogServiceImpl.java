@@ -27,8 +27,9 @@ import java.util.List;
 /**
  * {@link TaskOperationLogService} 的默认实现。
  * <p>
- * 当前 init 阶段先完成日志表读写能力与权限兜底，
- * 后续由各功能分支把创建 / 修改 / 删除等关键业务操作接入这里。
+ * 当前 init 阶段先完成日志表读写能力与权限兜底；
+ * 团队任务日志写入由 {@link com.example.lab1.service.impl.TeamTaskServiceImpl} 接入，
+ * 查询由 {@link com.example.lab1.controller.TeamTaskLogController} 暴露 HTTP 接口。
  */
 @Service
 public class TaskOperationLogServiceImpl implements TaskOperationLogService {

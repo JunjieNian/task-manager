@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -406,6 +408,71 @@ class TaskOperationLogServiceImplTest {
                     .findByTeamIdAndTaskIdOrderByCreatedAtDescIdDesc(
                             eq(TEAM_ID), eq(TASK_ID), pageableCaptor.capture());
             assertEquals(100, pageableCaptor.getValue().getPageSize());
+        }
+
+        @Test
+        @DisplayName("完整映射 TaskLogVO 各字段")
+        void mapsAllFieldsToVo() {
+            when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+            TeamTask task = new TeamTask();
+            task.setId(TASK_ID);
+            task.setTeamId(TEAM_ID);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+
+            TeamTaskLog entity = createTeamLog(9L, "创建了任务", TaskLogAction.TASK_CREATED,
+                    LocalDateTime.of(2026, 6, 8, 15, 30));
+            entity.setDetailJson("{\"key\":\"value\"}");
+            entity.setTaskTitleSnapshot("快照标题");
+            when(teamTaskLogRepository.findByTeamIdAndTaskIdOrderByCreatedAtDescIdDesc(
+                            eq(TEAM_ID), eq(TASK_ID), any(Pageable.class)))
+                    .thenReturn(List.of(entity));
+
+            TaskLogVO vo = logService.listTeamTaskLogs(USER_ID, TEAM_ID, TASK_ID, 20).get(0);
+
+            assertEquals(9L, vo.getId());
+            assertEquals(TASK_ID, vo.getTaskId());
+            assertEquals(TEAM_ID, vo.getTeamId());
+            assertEquals(200L, vo.getActorId());
+            assertEquals("team_actor", vo.getActorName());
+            assertEquals(TaskLogAction.TASK_CREATED, vo.getAction());
+            assertEquals(TaskLogTargetType.TEAM_TASK, vo.getTargetType());
+            assertEquals("创建了任务", vo.getSummary());
+            assertEquals("{\"key\":\"value\"}", vo.getDetailJson());
+            assertEquals("快照标题", vo.getTaskTitleSnapshot());
+            assertEquals(LocalDateTime.of(2026, 6, 8, 15, 30), vo.getCreatedAt());
+        }
+
+        @Test
+        @DisplayName("任务不属于该团队时抛出 TEAM_TASK_NOT_FOUND")
+        void taskWrongTeam_throwsNotFound() {
+            when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> logService.listTeamTaskLogs(USER_ID, TEAM_ID, TASK_ID, 20));
+
+            assertEquals(ErrorCode.TEAM_TASK_NOT_FOUND, ex.getCode());
+            verify(teamTaskLogRepository, never())
+                    .findByTeamIdAndTaskIdOrderByCreatedAtDescIdDesc(
+                            anyLong(), anyLong(), any(Pageable.class));
+        }
+
+        @Test
+        @DisplayName("非成员时不查询任务与日志表")
+        void notMember_doesNotQueryRepositories() {
+            when(teamPermissionService.requireMembership(TEAM_ID, USER_ID))
+                    .thenThrow(new BusinessException(ErrorCode.NOT_TEAM_MEMBER, "您不是该团队成员"));
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> logService.listTeamTaskLogs(USER_ID, TEAM_ID, TASK_ID, 20));
+
+            verify(teamTaskRepository, never()).findByIdAndTeamId(anyLong(), anyLong());
+            verify(teamTaskLogRepository, never())
+                    .findByTeamIdAndTaskIdOrderByCreatedAtDescIdDesc(
+                            anyLong(), anyLong(), any(Pageable.class));
         }
     }
 

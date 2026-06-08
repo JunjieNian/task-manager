@@ -17,7 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.ArrayList;
 
 /**
- * 团队任务操作日志接口（Lab4 新增）。
+ * 团队任务操作日志查询接口（Lab4）。
+ * <p>
+ * 日志写入由 {@link com.example.lab1.service.impl.TeamTaskServiceImpl} 在创建 / 状态变更等操作中完成；
+ * 本 Controller 仅负责鉴权后的只读查询。
  */
 @RestController
 @Validated

@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -117,6 +118,44 @@ class TeamTaskLogControllerWebTest {
                             "{\"oldStatus\":\"TODO\",\"newStatus\":\"IN_PROGRESS\"}"))
                     .andExpect(jsonPath("$.data[1].action").value("TASK_CREATED"));
         }
+
+        @Test
+        void listTeamLogs_returnsFullTaskLogVoFields() throws Exception {
+            when(currentUserIdProvider.currentUserId()).thenReturn(MEMBER_ID);
+
+            TaskLogVO log = createLogVO(5L, "创建了任务", TaskLogAction.TASK_CREATED,
+                    LocalDateTime.of(2026, 6, 8, 9, 0));
+            log.setActorId(99L);
+            log.setActorName("creator");
+            log.setTargetType(TaskLogTargetType.TEAM_TASK);
+            log.setTaskTitleSnapshot("完整字段任务");
+            log.setDetailJson("{\"note\":\"x\"}");
+
+            when(taskOperationLogService.listTeamTaskLogs(MEMBER_ID, TEAM_ID, TASK_ID, 20))
+                    .thenReturn(List.of(log));
+
+            mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}/logs", TEAM_ID, TASK_ID))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].id").value(5))
+                    .andExpect(jsonPath("$.data[0].actorId").value(99))
+                    .andExpect(jsonPath("$.data[0].actorName").value("creator"))
+                    .andExpect(jsonPath("$.data[0].targetType").value("TEAM_TASK"))
+                    .andExpect(jsonPath("$.data[0].taskTitleSnapshot").value("完整字段任务"))
+                    .andExpect(jsonPath("$.data[0].detailJson").value("{\"note\":\"x\"}"))
+                    .andExpect(jsonPath("$.data[0].createdAt").value("2026-06-08 09:00:00"));
+        }
+
+        @Test
+        void listTeamLogs_usesDefaultLimitWhenParamOmitted() throws Exception {
+            when(currentUserIdProvider.currentUserId()).thenReturn(MEMBER_ID);
+            when(taskOperationLogService.listTeamTaskLogs(MEMBER_ID, TEAM_ID, TASK_ID, 20))
+                    .thenReturn(Collections.emptyList());
+
+            mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}/logs", TEAM_ID, TASK_ID))
+                    .andExpect(status().isOk());
+
+            verify(taskOperationLogService).listTeamTaskLogs(MEMBER_ID, TEAM_ID, TASK_ID, 20);
+        }
     }
 
     @Nested
@@ -146,6 +185,18 @@ class TeamTaskLogControllerWebTest {
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND))
                     .andExpect(jsonPath("$.message").value("团队任务不存在"));
+        }
+
+        @Test
+        void listTeamLogs_teamNotFoundReturnsNotFound() throws Exception {
+            when(currentUserIdProvider.currentUserId()).thenReturn(MEMBER_ID);
+            when(taskOperationLogService.listTeamTaskLogs(MEMBER_ID, TEAM_ID, TASK_ID, 20))
+                    .thenThrow(new BusinessException(ErrorCode.TEAM_NOT_FOUND, "团队不存在"));
+
+            mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}/logs", TEAM_ID, TASK_ID))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_NOT_FOUND))
+                    .andExpect(jsonPath("$.message").value("团队不存在"));
         }
 
         @Test
@@ -192,6 +243,23 @@ class TeamTaskLogControllerWebTest {
                             .param("limit", "-3"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(0));
+        }
+    }
+
+    @Nested
+    @DisplayName("红灯测试")
+    class RedLight {
+
+        @Test
+        @org.junit.jupiter.api.Disabled("红灯：非成员不应通过伪造 teamId 读取他团队任务日志")
+        void outsiderWithMatchingTaskId_shouldNotLeakLogs() throws Exception {
+            when(currentUserIdProvider.currentUserId()).thenReturn(MEMBER_ID);
+            when(taskOperationLogService.listTeamTaskLogs(MEMBER_ID, TEAM_ID, TASK_ID, 20))
+                    .thenReturn(List.of(createLogVO(1L, "泄露", TaskLogAction.TASK_CREATED,
+                            LocalDateTime.now())));
+
+            mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}/logs", TEAM_ID, TASK_ID))
+                    .andExpect(status().isForbidden());
         }
     }
 
