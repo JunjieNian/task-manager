@@ -1,6 +1,8 @@
 package com.example.lab1.service;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
@@ -10,16 +12,20 @@ import static org.mockito.Mockito.when;
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
+import com.example.lab1.entity.TaskLogAction;
+import com.example.lab1.entity.TaskLogTargetType;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.impl.TeamTaskServiceImpl;
 
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -46,6 +52,8 @@ class TeamTaskServiceImplRobustnessRedLightTest {
     @Mock private TeamPermissionService teamPermissionService;
     @Mock private TeamTaskDependencyService teamTaskDependencyService;
     @Mock private ActivityLogService activityLogService;
+    @Mock private TaskOperationLogService taskOperationLogService;
+    @Mock private CurrentUserIdProvider currentUserIdProvider;
     @InjectMocks private TeamTaskServiceImpl teamTaskService;
 
     @Test
@@ -104,6 +112,78 @@ class TeamTaskServiceImplRobustnessRedLightTest {
         teamTaskService.createTask(ADMIN_ID, TEAM_ID, req);
 
         verify(teamTaskDependencyService).requireAllPredecessorsDone(TEAM_ID, TASK_ID);
+    }
+
+    @Nested
+    @DisplayName("Lab4 — createTask 操作日志")
+    class CreateTaskOperationLog {
+
+        @Test
+        void createTask_onSuccess_recordsExactlyOneLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+            when(teamTaskRepository.save(org.mockito.ArgumentMatchers.any(TeamTask.class)))
+                    .thenAnswer(
+                            inv -> {
+                                TeamTask t = inv.getArgument(0);
+                                t.setId(TASK_ID);
+                                return t;
+                            });
+
+            TeamTaskRequest req = new TeamTaskRequest();
+            req.setTitle("日志红灯-创建");
+            req.setStatus(TeamTask.Status.TODO);
+            req.setPriority(TeamTask.Priority.MEDIUM);
+            req.setDueAt(LocalDateTime.now());
+
+            teamTaskService.createTask(ADMIN_ID, TEAM_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(ADMIN_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_CREATED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("日志红灯-创建"),
+                            eq("创建了任务"),
+                            eq(null));
+        }
+
+        @Test
+        @Disabled("红灯：日志写入失败时任务创建应整笔回滚，需集成环境验证 @Transactional 回滚")
+        void createTask_logWriteFails_shouldRollbackTask() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+            when(teamTaskRepository.save(org.mockito.ArgumentMatchers.any(TeamTask.class)))
+                    .thenAnswer(
+                            inv -> {
+                                TeamTask t = inv.getArgument(0);
+                                t.setId(TASK_ID);
+                                return t;
+                            });
+            org.mockito.Mockito.doThrow(new RuntimeException("log failed"))
+                    .when(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+
+            TeamTaskRequest req = new TeamTaskRequest();
+            req.setTitle("应回滚");
+            req.setStatus(TeamTask.Status.TODO);
+            req.setPriority(TeamTask.Priority.MEDIUM);
+            req.setDueAt(LocalDateTime.now());
+
+            assertThrows(
+                    RuntimeException.class,
+                    () -> teamTaskService.createTask(ADMIN_ID, TEAM_ID, req));
+        }
     }
 
     @Test

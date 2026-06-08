@@ -18,7 +18,7 @@ import com.example.lab1.dto.TaskVO;
 import com.example.lab1.entity.Task;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TaskRepository;
-import com.example.lab1.service.PersonalTaskDependencyService;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.impl.TaskServiceImpl;
 
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +52,12 @@ class TaskServiceImplTest {
 
     @Mock
     private PersonalTaskDependencyService personalTaskDependencyService;
+
+    @Mock
+    private TaskOperationLogService taskOperationLogService;
+
+    @Mock
+    private CurrentUserIdProvider currentUserIdProvider;
 
     @InjectMocks
     private TaskServiceImpl taskService;
@@ -113,6 +119,7 @@ class TaskServiceImplTest {
 
     @Test
     void createTask_setsUserIdAndSaves() {
+        when(currentUserIdProvider.currentUserId()).thenReturn(42L);
         when(taskRepository.save(any(Task.class)))
                 .thenAnswer(
                         inv -> {
@@ -150,6 +157,7 @@ class TaskServiceImplTest {
         void statusDone_callsRequireAllPredecessorsDone() {
             Task task = ownedTask(TASK_ID, USER_ID, Task.Status.TODO);
             when(taskRepository.findByIdAndUserId(TASK_ID, USER_ID)).thenReturn(Optional.of(task));
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
 
             taskService.updateTask(USER_ID, TASK_ID, requestWithStatus(Task.Status.DONE));
 
@@ -161,6 +169,7 @@ class TaskServiceImplTest {
         void statusNotDone_skipsPredecessorCheck() {
             Task task = ownedTask(TASK_ID, USER_ID, Task.Status.TODO);
             when(taskRepository.findByIdAndUserId(TASK_ID, USER_ID)).thenReturn(Optional.of(task));
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
 
             taskService.updateTask(USER_ID, TASK_ID, requestWithStatus(Task.Status.IN_PROGRESS));
 

@@ -30,6 +30,7 @@ import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.ActivityLogService;
+import com.example.lab1.service.TaskOperationLogService;
 import com.example.lab1.service.impl.PersonalTaskDependencyServiceImpl;
 import com.example.lab1.service.impl.TeamPermissionServiceImpl;
 import com.example.lab1.service.impl.TeamTaskDependencyServiceImpl;
@@ -88,6 +89,7 @@ class BackendTaskDependencyGlobalSmokeTest {
 
     @MockBean private CurrentUserIdProvider currentUserIdProvider;
     @MockBean private ActivityLogService activityLogService;
+    @MockBean private TaskOperationLogService taskOperationLogService;
 
     private MockMvc personalDependencyMvc;
     private MockMvc teamDependencyMvc;

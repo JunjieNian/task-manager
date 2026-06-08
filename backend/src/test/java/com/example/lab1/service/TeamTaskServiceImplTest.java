@@ -23,11 +23,14 @@ import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
+import com.example.lab1.entity.TaskLogAction;
+import com.example.lab1.entity.TaskLogTargetType;
 import com.example.lab1.entity.User;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.impl.TeamTaskServiceImpl;
 
 import org.junit.jupiter.api.DisplayName;
@@ -82,6 +85,12 @@ class TeamTaskServiceImplTest {
 
     @Mock
     private ActivityLogService activityLogService;
+
+    @Mock
+    private TaskOperationLogService taskOperationLogService;
+
+    @Mock
+    private CurrentUserIdProvider currentUserIdProvider;
 
     @InjectMocks
     private TeamTaskServiceImpl teamTaskService;
@@ -256,6 +265,7 @@ class TeamTaskServiceImplTest {
     @Test
     void createTask_admin_persistsAndReturnsId() {
         when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
         when(teamTaskRepository.save(any(TeamTask.class)))
                 .thenAnswer(
                         inv -> {
@@ -275,6 +285,7 @@ class TeamTaskServiceImplTest {
     @Test
     void createTask_savedEntityHasTeamIdAndCreatorId() {
         when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
         when(teamTaskRepository.save(any(TeamTask.class)))
                 .thenAnswer(
                         inv -> {
@@ -293,9 +304,37 @@ class TeamTaskServiceImplTest {
     }
 
     @Test
+    void createTask_recordsCreationLog() {
+        when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+        when(teamTaskRepository.save(any(TeamTask.class)))
+                .thenAnswer(
+                        inv -> {
+                            TeamTask t = inv.getArgument(0);
+                            t.setId(200L);
+                            return t;
+                        });
+
+        TeamTaskRequest req = sampleRequest(null);
+        teamTaskService.createTask(USER_ID, TEAM_ID, req);
+
+        verify(taskOperationLogService)
+                .recordTeamTaskAction(
+                        eq(TEAM_ID),
+                        eq(USER_ID),
+                        eq(200L),
+                        eq(TaskLogAction.TASK_CREATED),
+                        eq(TaskLogTargetType.TEAM_TASK),
+                        eq(req.getTitle()),
+                        eq("创建了任务"),
+                        eq(null));
+    }
+
+    @Test
     void createTask_withAssignee_checksTeamMembership() {
         long assigneeUserId = 5L;
         when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
         when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, assigneeUserId))
                 .thenReturn(Optional.of(new TeamMember()));
         when(teamTaskRepository.save(any(TeamTask.class)))
@@ -325,6 +364,8 @@ class TeamTaskServiceImplTest {
 
         assertEquals(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER, ex.getCode());
         verify(teamTaskRepository, never()).save(any(TeamTask.class));
+        verify(taskOperationLogService, never()).recordTeamTaskAction(
+                anyLong(), anyLong(), anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -337,6 +378,41 @@ class TeamTaskServiceImplTest {
                 () -> teamTaskService.createTask(USER_ID, TEAM_ID, sampleRequest(null)));
 
         verify(teamTaskRepository, never()).save(any(TeamTask.class));
+        verify(taskOperationLogService, never())
+                .recordTeamTaskAction(
+                        anyLong(), anyLong(), anyLong(), any(), any(), any(), any(), any());
+    }
+
+    @Nested
+    @DisplayName("Lab4 — createTask 操作日志")
+    class CreateTaskOperationLog {
+
+        @Test
+        void createTask_usesCurrentUserIdAsActor_notUserIdParameter() {
+            long actorFromSecurity = 999L;
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(actorFromSecurity);
+            when(teamTaskRepository.save(any(TeamTask.class)))
+                    .thenAnswer(
+                            inv -> {
+                                TeamTask t = inv.getArgument(0);
+                                t.setId(400L);
+                                return t;
+                            });
+
+            teamTaskService.createTask(USER_ID, TEAM_ID, sampleRequest(null));
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(actorFromSecurity),
+                            eq(400L),
+                            eq(TaskLogAction.TASK_CREATED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            any(),
+                            eq("创建了任务"),
+                            eq(null));
+        }
     }
 
     @Test
@@ -623,6 +699,7 @@ class TeamTaskServiceImplTest {
     @Test
     void createTask_ownerRole_persistsAndReturnsId() {
         when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(ownerMember());
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
         when(teamTaskRepository.save(any(TeamTask.class)))
                 .thenAnswer(
                         inv -> {

@@ -22,6 +22,7 @@ import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.impl.PersonalTaskDependencyServiceImpl;
 import com.example.lab1.service.impl.TeamPermissionServiceImpl;
 import com.example.lab1.service.impl.TeamTaskDependencyServiceImpl;
@@ -79,6 +80,8 @@ class Lab3BackendTaskDependencyAcceptanceTest {
     @Autowired private TeamRepository teamRepository;
 
     @MockBean private ActivityLogService activityLogService;
+    @MockBean private TaskOperationLogService taskOperationLogService;
+    @MockBean private CurrentUserIdProvider currentUserIdProvider;
 
     private long personalA;
     private long personalB;
