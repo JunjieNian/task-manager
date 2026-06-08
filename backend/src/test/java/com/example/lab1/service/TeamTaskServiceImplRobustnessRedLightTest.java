@@ -5,12 +5,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TeamTaskRequest;
+import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.entity.TaskLogAction;
 import com.example.lab1.entity.TaskLogTargetType;
@@ -183,6 +185,115 @@ class TeamTaskServiceImplRobustnessRedLightTest {
             assertThrows(
                     RuntimeException.class,
                     () -> teamTaskService.createTask(ADMIN_ID, TEAM_ID, req));
+        }
+    }
+
+    @Nested
+    @DisplayName("Lab4 — 状态变更操作日志")
+    class StatusChangeOperationLog {
+
+        @Test
+        void patchStatus_onSuccess_recordsStatusChangeLog() {
+            when(teamPermissionService.requireMembership(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+            doNothing()
+                    .when(teamPermissionService)
+                    .requireTaskAssignee(TEAM_ID, TASK_ID, ADMIN_ID);
+
+            TeamTask task = new TeamTask();
+            task.setId(TASK_ID);
+            task.setTeamId(TEAM_ID);
+            task.setTitle("负责人改状态");
+            task.setStatus(TeamTask.Status.TODO);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(org.mockito.ArgumentMatchers.any(TeamTask.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+
+            teamTaskService.patchStatus(ADMIN_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(ADMIN_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("负责人改状态"),
+                            eq("将任务状态从 TODO 改为 IN_PROGRESS"),
+                            eq("{\"oldStatus\":\"TODO\",\"newStatus\":\"IN_PROGRESS\"}"));
+        }
+
+        @Test
+        void patchStatus_sameStatus_doesNotRecordLog() {
+            when(teamPermissionService.requireMembership(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            doNothing()
+                    .when(teamPermissionService)
+                    .requireTaskAssignee(TEAM_ID, TASK_ID, ADMIN_ID);
+
+            TeamTask task = new TeamTask();
+            task.setId(TASK_ID);
+            task.setTeamId(TEAM_ID);
+            task.setTitle("状态不变");
+            task.setStatus(TeamTask.Status.TODO);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(org.mockito.ArgumentMatchers.any(TeamTask.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.TODO);
+
+            teamTaskService.patchStatus(ADMIN_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        @Disabled("红灯：状态变更日志写入失败时 patchStatus 应整笔回滚")
+        void patchStatus_logWriteFails_shouldRollbackStatus() {
+            when(teamPermissionService.requireMembership(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+            doNothing()
+                    .when(teamPermissionService)
+                    .requireTaskAssignee(TEAM_ID, TASK_ID, ADMIN_ID);
+
+            TeamTask task = new TeamTask();
+            task.setId(TASK_ID);
+            task.setTeamId(TEAM_ID);
+            task.setTitle("应回滚");
+            task.setStatus(TeamTask.Status.TODO);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(org.mockito.ArgumentMatchers.any(TeamTask.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+            org.mockito.Mockito.doThrow(new RuntimeException("log failed"))
+                    .when(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+
+            assertThrows(
+                    RuntimeException.class,
+                    () -> teamTaskService.patchStatus(ADMIN_ID, TEAM_ID, TASK_ID, req));
         }
     }
 

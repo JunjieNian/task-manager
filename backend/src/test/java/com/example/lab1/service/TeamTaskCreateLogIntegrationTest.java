@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TaskLogVO;
 import com.example.lab1.dto.TeamTaskRequest;
+import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.entity.TaskLogAction;
 import com.example.lab1.entity.TaskLogTargetType;
 import com.example.lab1.entity.Team;
@@ -51,10 +52,11 @@ import java.util.List;
     TaskOperationLogServiceImpl.class
 })
 @TestPropertySource(locations = "classpath:application-integrationtest.properties")
-@DisplayName("团队任务创建日志 — 集成测试")
+@DisplayName("团队任务操作日志 — 集成测试")
 class TeamTaskCreateLogIntegrationTest {
 
     @Autowired private TeamTaskServiceImpl teamTaskService;
+    @Autowired private TeamTaskDependencyServiceImpl dependencyService;
     @Autowired private TaskOperationLogServiceImpl taskOperationLogService;
     @Autowired private TeamTaskRepository teamTaskRepository;
     @Autowired private TeamTaskLogRepository teamTaskLogRepository;
@@ -150,6 +152,129 @@ class TeamTaskCreateLogIntegrationTest {
             assertEquals(1, logsTwo.size());
             assertEquals("任务一", logsOne.get(0).getTaskTitleSnapshot());
             assertEquals("任务二", logsTwo.get(0).getTaskTitleSnapshot());
+        }
+
+        @Test
+        void patchStatus_appendsStatusChangeLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("状态变更任务"));
+
+            TeamTask task = teamTaskRepository.findById(taskId).orElseThrow();
+            task.setAssigneeId(adminUserId);
+            teamTaskRepository.save(task);
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+            teamTaskService.patchStatus(adminUserId, teamId, taskId, req);
+
+            List<TaskLogVO> logs =
+                    taskOperationLogService.listTeamTaskLogs(memberUserId, teamId, taskId, 20);
+
+            assertEquals(2, logs.size());
+            assertEquals(TaskLogAction.TASK_STATUS_CHANGED, logs.get(0).getAction());
+            assertEquals("将任务状态从 TODO 改为 IN_PROGRESS", logs.get(0).getSummary());
+            assertEquals(TaskLogAction.TASK_CREATED, logs.get(1).getAction());
+        }
+
+        @Test
+        void updateTask_byAdmin_appendsStatusChangeLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("管理员改状态"));
+
+            TeamTaskRequest req = sampleRequest("管理员改状态");
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, req);
+
+            List<TaskLogVO> logs =
+                    taskOperationLogService.listTeamTaskLogs(memberUserId, teamId, taskId, 20);
+
+            assertEquals(2, logs.size());
+            assertEquals(TaskLogAction.TASK_STATUS_CHANGED, logs.get(0).getAction());
+            assertEquals("将任务状态从 TODO 改为 IN_PROGRESS", logs.get(0).getSummary());
+            assertEquals(
+                    "{\"oldStatus\":\"TODO\",\"newStatus\":\"IN_PROGRESS\"}", logs.get(0).getDetailJson());
+        }
+    }
+
+    @Nested
+    @DisplayName("状态变更日志 — 边界")
+    class StatusChangeLogBoundary {
+
+        @Test
+        void patchStatus_sameStatus_doesNotAppendLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("状态不变"));
+
+            TeamTask task = teamTaskRepository.findById(taskId).orElseThrow();
+            task.setAssigneeId(adminUserId);
+            teamTaskRepository.save(task);
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.TODO);
+            teamTaskService.patchStatus(adminUserId, teamId, taskId, req);
+
+            List<TaskLogVO> logs =
+                    taskOperationLogService.listTeamTaskLogs(adminUserId, teamId, taskId, 20);
+
+            assertEquals(1, logs.size());
+            assertEquals(TaskLogAction.TASK_CREATED, logs.get(0).getAction());
+        }
+
+        @Test
+        void patchStatus_blockedByDependency_doesNotAppendStatusLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+
+            long taskA = teamTaskService.createTask(adminUserId, teamId, sampleRequest("依赖-A"));
+            long taskB = teamTaskService.createTask(adminUserId, teamId, sampleRequest("依赖-B"));
+
+            TeamTask taskAEntity = teamTaskRepository.findById(taskA).orElseThrow();
+            taskAEntity.setAssigneeId(adminUserId);
+            teamTaskRepository.save(taskAEntity);
+
+            dependencyService.addDependency(adminUserId, teamId, taskA, taskB);
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.DONE);
+
+            BusinessException blocked =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> teamTaskService.patchStatus(adminUserId, teamId, taskA, req));
+            assertEquals(ErrorCode.BLOCKED_BY_DEPENDENCY, blocked.getCode());
+
+            List<TaskLogVO> logs =
+                    taskOperationLogService.listTeamTaskLogs(adminUserId, teamId, taskA, 20);
+
+            assertEquals(1, logs.size());
+            assertEquals(TaskLogAction.TASK_CREATED, logs.get(0).getAction());
+        }
+
+        @Test
+        void statusChangeLog_persistedWithDetailJson() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("detail_json"));
+
+            TeamTask task = teamTaskRepository.findById(taskId).orElseThrow();
+            task.setAssigneeId(adminUserId);
+            teamTaskRepository.save(task);
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.DONE);
+            teamTaskService.patchStatus(adminUserId, teamId, taskId, req);
+
+            assertThat(teamTaskLogRepository.findAll())
+                    .filteredOn(log -> log.getAction() == TaskLogAction.TASK_STATUS_CHANGED)
+                    .hasSize(1)
+                    .first()
+                    .satisfies(
+                            entity ->
+                                    assertEquals(
+                                            "{\"oldStatus\":\"TODO\",\"newStatus\":\"DONE\"}",
+                                            entity.getDetailJson()));
         }
     }
 

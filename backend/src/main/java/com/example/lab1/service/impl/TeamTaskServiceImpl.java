@@ -119,6 +119,7 @@ public class TeamTaskServiceImpl implements TeamTaskService {
     }
 
     @Override
+    @Transactional
     public void updateTask(long userId, long teamId, long taskId, TeamTaskRequest request) {
         teamPermissionService.requireAdmin(teamId, userId);
         requireAssigneeInTeamIfPresent(teamId, request.getAssigneeId());
@@ -133,6 +134,8 @@ public class TeamTaskServiceImpl implements TeamTaskService {
         if (request.getStatus() == TeamTask.Status.DONE) {
             teamTaskDependencyService.requireAllPredecessorsDone(teamId, taskId);
         }
+
+        TeamTask.Status oldStatus = task.getStatus();
         task.setTitle(request.getTitle());
         task.setDescription(request.getDescription());
         task.setStatus(request.getStatus());
@@ -140,9 +143,11 @@ public class TeamTaskServiceImpl implements TeamTaskService {
         task.setDueAt(request.getDueAt());
         task.setAssigneeId(request.getAssigneeId());
         teamTaskRepository.save(task);
+        recordStatusChangeLogIfNeeded(teamId, taskId, task, oldStatus);
     }
 
     @Override
+    @Transactional
     public void patchStatus(long userId, long teamId, long taskId,
             UpdateTeamTaskStatusRequest request) {
         teamPermissionService.requireMembership(teamId, userId);
@@ -157,8 +162,11 @@ public class TeamTaskServiceImpl implements TeamTaskService {
         if (request.getStatus() == TeamTask.Status.DONE) {
             teamTaskDependencyService.requireAllPredecessorsDone(teamId, taskId);
         }
+
+        TeamTask.Status oldStatus = task.getStatus();
         task.setStatus(request.getStatus());
         teamTaskRepository.save(task);
+        recordStatusChangeLogIfNeeded(teamId, taskId, task, oldStatus);
     }
 
     @Override
@@ -189,6 +197,26 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                         impact.getTotalRemoved());
         activityLogService.record(
                 teamId, actorId, ACTION_TASK_DELETED, TARGET_TYPE_TEAM_TASK, taskId, payload);
+    }
+
+    private void recordStatusChangeLogIfNeeded(
+            long teamId, long taskId, TeamTask task, TeamTask.Status oldStatus) {
+        if (oldStatus == task.getStatus()) {
+            return;
+        }
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                currentUserIdProvider.currentUserId(),
+                taskId,
+                TaskLogAction.TASK_STATUS_CHANGED,
+                TaskLogTargetType.TEAM_TASK,
+                task.getTitle(),
+                "将任务状态从 " + oldStatus + " 改为 " + task.getStatus(),
+                "{\"oldStatus\":\""
+                        + oldStatus
+                        + "\",\"newStatus\":\""
+                        + task.getStatus()
+                        + "\"}");
     }
 
     /**

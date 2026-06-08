@@ -91,6 +91,32 @@ class TeamTaskLogControllerWebTest {
                     .andExpect(jsonPath("$.data").isArray())
                     .andExpect(jsonPath("$.data", hasSize(0)));
         }
+
+        @Test
+        void listTeamLogs_returnsStatusChangeEntry() throws Exception {
+            when(currentUserIdProvider.currentUserId()).thenReturn(MEMBER_ID);
+
+            TaskLogVO statusLog = createLogVO(
+                    2L,
+                    "将任务状态从 TODO 改为 IN_PROGRESS",
+                    TaskLogAction.TASK_STATUS_CHANGED,
+                    LocalDateTime.of(2026, 6, 8, 12, 0));
+            statusLog.setDetailJson("{\"oldStatus\":\"TODO\",\"newStatus\":\"IN_PROGRESS\"}");
+            TaskLogVO createLog = createLogVO(
+                    1L, "创建了任务", TaskLogAction.TASK_CREATED, LocalDateTime.of(2026, 6, 8, 10, 0));
+
+            when(taskOperationLogService.listTeamTaskLogs(MEMBER_ID, TEAM_ID, TASK_ID, 20))
+                    .thenReturn(List.of(statusLog, createLog));
+
+            mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}/logs", TEAM_ID, TASK_ID))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data", hasSize(2)))
+                    .andExpect(jsonPath("$.data[0].action").value("TASK_STATUS_CHANGED"))
+                    .andExpect(jsonPath("$.data[0].summary").value("将任务状态从 TODO 改为 IN_PROGRESS"))
+                    .andExpect(jsonPath("$.data[0].detailJson").value(
+                            "{\"oldStatus\":\"TODO\",\"newStatus\":\"IN_PROGRESS\"}"))
+                    .andExpect(jsonPath("$.data[1].action").value("TASK_CREATED"));
+        }
     }
 
     @Nested

@@ -415,6 +415,202 @@ class TeamTaskServiceImplTest {
         }
     }
 
+    @Nested
+    @DisplayName("Lab4 — 状态变更操作日志")
+    class StatusChangeOperationLog {
+
+        @Test
+        void patchStatus_recordsStatusChangeLog() {
+            when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+            doNothing()
+                    .when(teamPermissionService)
+                    .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+            TeamTask task = sampleTask(TASK_ID, "状态日志");
+            task.setAssigneeId(USER_ID);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+
+            teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("状态日志"),
+                            eq("将任务状态从 TODO 改为 IN_PROGRESS"),
+                            eq("{\"oldStatus\":\"TODO\",\"newStatus\":\"IN_PROGRESS\"}"));
+        }
+
+        @Test
+        void patchStatus_sameStatus_doesNotRecordLog() {
+            when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+            doNothing()
+                    .when(teamPermissionService)
+                    .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+
+            TeamTask task = sampleTask(TASK_ID, "不变");
+            task.setAssigneeId(USER_ID);
+            task.setStatus(TeamTask.Status.TODO);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.TODO);
+
+            teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(), anyLong(), anyLong(), any(), any(), any(), any(), any());
+        }
+
+        @Test
+        void updateTask_recordsStatusChangeLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+            TeamTask existing = sampleTask(TASK_ID, "管理员改状态");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TeamTaskRequest req = sampleRequest(null);
+            req.setTitle("管理员改状态");
+            req.setStatus(TeamTask.Status.DONE);
+
+            teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("管理员改状态"),
+                            eq("将任务状态从 TODO 改为 DONE"),
+                            eq("{\"oldStatus\":\"TODO\",\"newStatus\":\"DONE\"}"));
+        }
+
+        @Test
+        void updateTask_blockedByDependency_doesNotRecordStatusLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            TeamTask existing = sampleTask(TASK_ID, "阻塞");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            doThrow(new BusinessException(ErrorCode.BLOCKED_BY_DEPENDENCY, "还有 1 个前置任务未完成"))
+                    .when(teamTaskDependencyService)
+                    .requireAllPredecessorsDone(TEAM_ID, TASK_ID);
+
+            TeamTaskRequest req = sampleRequest(null);
+            req.setStatus(TeamTask.Status.DONE);
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req));
+
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void patchStatus_usesCurrentUserIdAsActor() {
+            long actorFromSecurity = 888L;
+            when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+            doNothing()
+                    .when(teamPermissionService)
+                    .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+            when(currentUserIdProvider.currentUserId()).thenReturn(actorFromSecurity);
+
+            TeamTask task = sampleTask(TASK_ID, "actor 校验");
+            task.setAssigneeId(USER_ID);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+            teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(actorFromSecurity),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void patchStatus_notAssignee_neverRecordsStatusLog() {
+            when(teamPermissionService.requireMembership(TEAM_ID, USER_ID)).thenReturn(new TeamMember());
+            doThrow(new BusinessException(ErrorCode.NOT_TASK_ASSIGNEE, "只能更新分配给自己的任务状态"))
+                    .when(teamPermissionService)
+                    .requireTaskAssignee(TEAM_ID, TASK_ID, USER_ID);
+
+            UpdateTeamTaskStatusRequest req = new UpdateTeamTaskStatusRequest();
+            req.setStatus(TeamTask.Status.DONE);
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> teamTaskService.patchStatus(USER_ID, TEAM_ID, TASK_ID, req));
+
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void updateTask_titleOnlyChange_doesNotRecordStatusLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+
+            TeamTask existing = sampleTask(TASK_ID, "旧标题");
+            existing.setStatus(TeamTask.Status.TODO);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TeamTaskRequest req = sampleRequest(null);
+            req.setTitle("仅改标题");
+            req.setStatus(TeamTask.Status.TODO);
+
+            teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+    }
+
     @Test
     void updateTask_admin_updatesAndSaves() {
         when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());

@@ -244,6 +244,34 @@ class TaskOperationLogServiceImplTest {
         }
 
         @Test
+        @DisplayName("状态变更日志正常写入")
+        void statusChanged_savesCorrectLog() {
+            User actor = new User();
+            actor.setId(20L);
+            actor.setUsername("assignee");
+            when(userRepository.findById(20L)).thenReturn(Optional.of(actor));
+
+            logService.recordTeamTaskAction(
+                    10L,
+                    20L,
+                    30L,
+                    TaskLogAction.TASK_STATUS_CHANGED,
+                    TaskLogTargetType.TEAM_TASK,
+                    "团队任务",
+                    "将任务状态从 TODO 改为 DONE",
+                    "{\"oldStatus\":\"TODO\",\"newStatus\":\"DONE\"}");
+
+            ArgumentCaptor<TeamTaskLog> captor = ArgumentCaptor.forClass(TeamTaskLog.class);
+            verify(teamTaskLogRepository).save(captor.capture());
+            TeamTaskLog saved = captor.getValue();
+
+            assertEquals(TaskLogAction.TASK_STATUS_CHANGED, saved.getAction());
+            assertEquals("将任务状态从 TODO 改为 DONE", saved.getSummary());
+            assertEquals("{\"oldStatus\":\"TODO\",\"newStatus\":\"DONE\"}", saved.getDetailJson());
+            assertEquals("assignee", saved.getActorNameSnapshot());
+        }
+
+        @Test
         @DisplayName("summary 为空时抛出 IllegalArgumentException")
         void blankSummary_throws() {
             assertThrows(
