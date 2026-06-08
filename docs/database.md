@@ -532,10 +532,10 @@ Service 层（防御性双保险）：删除任务前显式调用
 
 ---
 
-## 15. Lab4：任务操作日志表（init 草案）
+## 15. Lab4：任务操作日志表
 
 > 设计依据：`docs/lab4_dev_plan.md` §5 / §6。  
-> 当前 init 阶段先锁定表结构与查询接口，后续由个人任务、团队任务、依赖和生命周期分支接入写日志逻辑。
+> 表结构在 `feature/lab4-init` 锁定；**团队任务写日志**已在 `feature/backend-team-task-log` v1 接入。
 
 ### 15.1 `personal_task_logs`
 
@@ -583,3 +583,14 @@ Service 层（防御性双保险）：删除任务前显式调用
 说明：
 - 查询维度按 `team_id + task_id` 组合过滤；
 - 为保留删除后的历史记录，本表不对 `team_tasks.id` 建级联删除外键。
+
+**v1 写入规则**（`TeamTaskServiceImpl` → `TaskOperationLogServiceImpl.recordTeamTaskAction`）：
+
+| `action` | 触发条件 | 主要字段 |
+|---|---|---|
+| `TASK_CREATED` | `POST` 创建团队任务成功 | `summary = "创建了任务"`，`task_title_snapshot = 任务标题`，`detail_json = null` |
+| `TASK_STATUS_CHANGED` | `PATCH .../status` 或 `PUT .../tasks/{id}` 且状态实际变化 | `summary` 含前后状态文本；`detail_json` 为 `{"oldStatus":"...","newStatus":"..."}` |
+
+- `actor_id` / `actor_name_snapshot`：来自服务端当前登录用户（`CurrentUserIdProvider`）；
+- 状态未变化、业务校验失败（如依赖阻塞改 DONE）时不写入；
+- v1 不向本表写入负责人变更、删除、依赖变更等动作（枚举已预留，最终版再接入）。

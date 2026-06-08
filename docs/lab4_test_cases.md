@@ -80,10 +80,10 @@
 | TC-08 | Lab3 回归 | 验证团队解散后团队相关接口失效 | Owner 拥有一个团队 | Owner 解散团队，再访问团队详情或任务接口 | 返回团队不存在或无效访问错误 | 建议截图解散后错误响应 |
 | TC-09 | Lab4 日志 | 验证创建个人任务会生成日志 | 用户已登录 | 创建个人任务，再请求 `/api/tasks/{taskId}/logs` | 返回至少 1 条创建日志，操作人为当前登录用户 | **必截图** |
 | TC-10 | Lab4 日志 | 验证修改个人任务状态会生成日志 | 已存在个人任务 | 将状态从 TODO 改为 DONE，再请求日志接口 | 新增 1 条状态变更日志，含前后状态摘要 | **必截图** |
-| TC-11 | Lab4 日志 | 验证创建团队任务会生成日志 | Admin/Owner 已登录 | 创建团队任务，再请求团队任务日志接口 | 返回创建日志，团队成员可读 | **建议截图** |
+| TC-11 | Lab4 日志 | 验证创建团队任务会生成日志 | Admin 已登录，团队成员可读 | 创建团队任务，再 `GET /api/teams/{teamId}/tasks/{taskId}/logs` | 返回至少 1 条 `TASK_CREATED`，`summary` 为「创建了任务」，操作人为创建者 | **建议截图**（v1 后端已实现，见 §8.1） |
 | TC-12 | Lab4 日志 | 验证修改团队任务负责人会生成日志 | 已存在团队任务且存在新负责人 | 将负责人从 A 改为 B，再请求日志接口 | 新增负责人变更日志，说明原负责人和新负责人 | **建议截图** |
 | TC-13 | 权限异常 | 验证非拥有者不能查看个人任务日志 | 用户 A 的任务已存在，用户 B 已登录 | 用户 B 在控制台调用 `/api/tasks/{taskId}/logs` | 返回无权限或资源不存在错误 | **建议截图** |
-| TC-14 | 权限异常 | 验证非团队成员不能查看团队任务日志 | 已存在团队任务，且用户不属于该团队 | 在控制台调用 `/api/teams/{teamId}/tasks/{taskId}/logs` | 返回无权限错误，不泄露日志内容 | **必截图** |
+| TC-14 | 权限异常 | 验证非团队成员不能查看团队任务日志 | 已存在团队任务，且用户不属于该团队 | 在控制台调用 `/api/teams/{teamId}/tasks/{taskId}/logs` | HTTP 403，`code=60301`，`data` 为 null，不泄露日志 | **必截图**（v1 后端已实现，见 §8.1） |
 
 ---
 
@@ -96,11 +96,11 @@
 3. `TC-11` 或 `TC-12`：团队任务日志成功展示
 4. `TC-13` 或 `TC-14`：无权限访问日志被拒绝
 
-推荐保底方案：
+推荐保底方案（团队 v1 可用 TC-11 替代 TC-12）：
 
 - `TC-09`
 - `TC-10`
-- `TC-12`
+- `TC-11`（团队创建日志；TC-12 负责人变更留待最终版）
 - `TC-14`
 
 ---
@@ -169,3 +169,47 @@
 4. 截图与测试用例编号一一对应；
 5. 报告中的“实际结果”与本文件一致；
 6. 若某条测试未通过，已在报告中明确说明原因、影响范围与后续处理。
+
+---
+
+## 8. 自动化测试映射（`feature/backend-team-task-log` v1）
+
+> 以下由成员 C 在 v1 分支落地，与 `docs/lab4_dev_plan.md` §8.4.1 一致。手工验收仍由组长执行；自动化用于 MR / CI 回归。
+
+### 8.1 与验收用例对应关系
+
+| 手工用例 | 自动化覆盖（代表类 / 方法） |
+|---|---|
+| TC-11 创建团队任务生成日志 | `Lab4TeamTaskLogV1IntegrationTest.tc11_createTaskThenQueryLogsViaHttp`；`TeamTaskCreateLogIntegrationTest.createTask_persistsCreationLogReadableByMember` |
+| TC-11 状态变更日志（联调时可一并验证） | `Lab4TeamTaskLogV1IntegrationTest.patchStatusThenQueryLogsViaHttp`；`TeamTaskCreateLogIntegrationTest.patchStatus_appendsStatusChangeLog` |
+| TC-14 非成员查团队任务日志 | `Lab4TeamTaskLogV1UnauthorizedAccessTest.tc14_outsiderCannotQueryTeamTaskLogs`；`TeamTaskLogControllerWebTest.listTeamLogs_notMemberReturnsForbidden` |
+
+### 8.2 测试分层
+
+| 分层 | 类 | 说明 |
+|---|---|---|
+| Service 单元 | `TaskOperationLogServiceImplTest`、`TeamTaskServiceImplTest` | Mock 仓储与权限，断言写/读逻辑 |
+| 接口（Web） | `TeamTaskLogControllerWebTest` | Mock Service，验证 HTTP 状态码与 JSON |
+| Service 集成 | `TeamTaskCreateLogIntegrationTest`、`TeamTaskLogQueryIntegrationTest` | H2 + 真实 Service |
+| Controller 集成 | `TeamTaskLogControllerIntegrationTest` | H2 + MockMvc GET 全链路 |
+| v1 端到端 | `Lab4TeamTaskLogV1IntegrationTest` | POST 创建 → PATCH 状态 → GET 查询 |
+| 越权 | `Lab4TeamTaskLogV1UnauthorizedAccessTest` | 非成员 / 跨团队 taskId / 不存在团队 |
+| 冒烟 | `Lab4TeamTaskLogV1SmokeTest` | 单测串联三项 v1 能力 + 越权拒绝 |
+
+### 8.3 运行命令
+
+```bash
+# 成员 C v1 冒烟（快速验收）
+cd backend && mvn -Dtest=Lab4TeamTaskLogV1SmokeTest test
+
+# 成员 C 相关测试全集
+cd backend && mvn -Dtest=Lab4TeamTaskLogV1*,TeamTaskLog*,TeamTaskCreateLog* test
+
+# 全量回归
+cd backend && mvn test
+```
+
+### 8.4 v1 范围外（最终版再补自动化）
+
+- TC-12 负责人变更日志（当前 v1 未写 `team_task_logs`）
+- 删除 / 依赖 / 离队 unassign 等 `TaskLogAction` 枚举项
