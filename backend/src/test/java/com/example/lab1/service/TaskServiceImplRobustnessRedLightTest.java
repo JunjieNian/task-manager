@@ -13,6 +13,7 @@ import com.example.lab1.dto.TaskRequest;
 import com.example.lab1.entity.Task;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TaskRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.impl.TaskServiceImpl;
 
 import org.junit.jupiter.api.Disabled;
@@ -38,6 +39,8 @@ class TaskServiceImplRobustnessRedLightTest {
 
     @Mock private TaskRepository taskRepository;
     @Mock private PersonalTaskDependencyService personalTaskDependencyService;
+    @Mock private TaskOperationLogService taskOperationLogService;
+    @Mock private CurrentUserIdProvider currentUserIdProvider;
     @InjectMocks private TaskServiceImpl taskService;
 
     @Test

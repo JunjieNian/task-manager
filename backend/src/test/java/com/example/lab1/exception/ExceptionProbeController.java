@@ -6,6 +6,7 @@ import com.example.lab1.dto.TeamTaskRequest;
 import io.jsonwebtoken.JwtException;
 
 import jakarta.validation.Valid;
+import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
@@ -21,6 +22,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Set;
 
 /**
  * 仅用于 {@link GlobalExceptionHandler} 测试：主动抛出各类异常以验证 HTTP 状态与响应体。
@@ -84,6 +87,11 @@ class ExceptionProbeController {
     @GetMapping("/positive-path/{id}")
     void positivePath(@PathVariable @Positive(message = "id must be positive") long id) {
         // 仅用于触发 @PathVariable 约束校验
+    }
+
+    @GetMapping("/constraint-violation")
+    void constraintViolation() {
+        throw new ConstraintViolationException("probe", Set.of());
     }
 
     @PostMapping("/valid-body")

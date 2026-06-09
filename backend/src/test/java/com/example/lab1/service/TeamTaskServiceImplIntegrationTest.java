@@ -16,6 +16,7 @@ import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.impl.TeamPermissionServiceImpl;
 import com.example.lab1.service.impl.TeamTaskDependencyServiceImpl;
 import com.example.lab1.service.impl.TeamTaskServiceImpl;
@@ -61,6 +62,8 @@ class TeamTaskServiceImplIntegrationTest {
     @Autowired private TeamRepository teamRepository;
 
     @MockBean private ActivityLogService activityLogService;
+    @MockBean private TaskOperationLogService taskOperationLogService;
+    @MockBean private CurrentUserIdProvider currentUserIdProvider;
 
     private long taskA;
     private long taskB;

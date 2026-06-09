@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -16,9 +18,11 @@ import com.example.lab1.dto.PageResult;
 import com.example.lab1.dto.TaskRequest;
 import com.example.lab1.dto.TaskVO;
 import com.example.lab1.entity.Task;
+import com.example.lab1.entity.TaskLogAction;
+import com.example.lab1.entity.TaskLogTargetType;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TaskRepository;
-import com.example.lab1.service.PersonalTaskDependencyService;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.impl.TaskServiceImpl;
 
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +56,12 @@ class TaskServiceImplTest {
 
     @Mock
     private PersonalTaskDependencyService personalTaskDependencyService;
+
+    @Mock
+    private TaskOperationLogService taskOperationLogService;
+
+    @Mock
+    private CurrentUserIdProvider currentUserIdProvider;
 
     @InjectMocks
     private TaskServiceImpl taskService;
@@ -113,6 +123,7 @@ class TaskServiceImplTest {
 
     @Test
     void createTask_setsUserIdAndSaves() {
+        when(currentUserIdProvider.currentUserId()).thenReturn(42L);
         when(taskRepository.save(any(Task.class)))
                 .thenAnswer(
                         inv -> {
@@ -139,6 +150,41 @@ class TaskServiceImplTest {
         assertEquals(Task.Status.DONE, saved.getStatus());
     }
 
+    @Test
+    @DisplayName("Lab4 质量补充：创建个人任务时记录创建日志")
+    void createTask_recordsCreationLog() {
+        long userId = 42L;
+        long taskId = 100L;
+        when(currentUserIdProvider.currentUserId()).thenReturn(userId);
+        when(taskRepository.save(any(Task.class)))
+                .thenAnswer(
+                        inv -> {
+                            Task t = inv.getArgument(0);
+                            t.setId(taskId);
+                            return t;
+                        });
+
+        TaskRequest req = new TaskRequest();
+        req.setTitle("  quality create  ");
+        req.setDescription("d");
+        req.setStatus(Task.Status.TODO);
+        req.setPriority(Task.Priority.HIGH);
+        req.setDueAt(LocalDateTime.of(2026, 6, 10, 12, 0));
+
+        taskService.createTask(userId, req);
+
+        verify(taskOperationLogService)
+                .recordPersonalTaskAction(
+                        eq(userId),
+                        eq(userId),
+                        eq(taskId),
+                        eq(TaskLogAction.TASK_CREATED),
+                        eq(TaskLogTargetType.PERSONAL_TASK),
+                        eq("quality create"),
+                        eq("创建了任务"),
+                        isNull());
+    }
+
     @Nested
     @DisplayName("updateTask — DONE 前置校验")
     class UpdateTaskDoneCheck {
@@ -150,6 +196,7 @@ class TaskServiceImplTest {
         void statusDone_callsRequireAllPredecessorsDone() {
             Task task = ownedTask(TASK_ID, USER_ID, Task.Status.TODO);
             when(taskRepository.findByIdAndUserId(TASK_ID, USER_ID)).thenReturn(Optional.of(task));
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
 
             taskService.updateTask(USER_ID, TASK_ID, requestWithStatus(Task.Status.DONE));
 
@@ -161,11 +208,34 @@ class TaskServiceImplTest {
         void statusNotDone_skipsPredecessorCheck() {
             Task task = ownedTask(TASK_ID, USER_ID, Task.Status.TODO);
             when(taskRepository.findByIdAndUserId(TASK_ID, USER_ID)).thenReturn(Optional.of(task));
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
 
             taskService.updateTask(USER_ID, TASK_ID, requestWithStatus(Task.Status.IN_PROGRESS));
 
             verify(personalTaskDependencyService, never()).requireAllPredecessorsDone(anyLong());
             assertEquals(Task.Status.IN_PROGRESS, task.getStatus());
+        }
+
+        @Test
+        @DisplayName("Lab4 质量补充：状态变化时记录个人任务状态日志")
+        void statusChanged_recordsOperationLog() {
+            long actorId = 88L;
+            Task task = ownedTask(TASK_ID, USER_ID, Task.Status.TODO);
+            when(taskRepository.findByIdAndUserId(TASK_ID, USER_ID)).thenReturn(Optional.of(task));
+            when(currentUserIdProvider.currentUserId()).thenReturn(actorId);
+
+            taskService.updateTask(USER_ID, TASK_ID, requestWithStatus(Task.Status.IN_PROGRESS));
+
+            verify(taskOperationLogService)
+                    .recordPersonalTaskAction(
+                            eq(USER_ID),
+                            eq(actorId),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            eq(TaskLogTargetType.PERSONAL_TASK),
+                            eq("更新"),
+                            eq("将任务状态从 TODO 改为 IN_PROGRESS"),
+                            eq("{\"oldStatus\":\"TODO\",\"newStatus\":\"IN_PROGRESS\"}"));
         }
 
         @Test

@@ -10,6 +10,7 @@ import com.example.lab1.entity.Task;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.PersonalTaskDependencyRepository;
 import com.example.lab1.repository.TaskRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.impl.PersonalTaskDependencyServiceImpl;
 import com.example.lab1.service.impl.TaskServiceImpl;
 
@@ -19,8 +20,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
+
+import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 
@@ -40,11 +44,15 @@ class TaskServiceImplIntegrationTest {
     @Autowired private TaskRepository taskRepository;
     @Autowired private PersonalTaskDependencyRepository dependencyRepository;
 
+    @MockBean private TaskOperationLogService taskOperationLogService;
+    @MockBean private CurrentUserIdProvider currentUserIdProvider;
+
     private long taskA;
     private long taskB;
 
     @BeforeEach
     void seed() {
+        when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
         dependencyRepository.deleteAll();
         taskRepository.deleteAll();
         taskA = taskRepository.save(newTask("集成-A", Task.Status.TODO)).getId();

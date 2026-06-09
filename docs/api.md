@@ -1141,6 +1141,8 @@ HTTP 状态码与 `BusinessExceptionHttpStatusMapper` 一致（如 `60301`/`6030
 | Lab3-Lifecycle | POST | /api/teams/{teamId}/transfer-owner | 转让所有权（Owner） |
 | Lab3-Lifecycle | DELETE | /api/teams/{teamId} | 解散团队（Owner） |
 | Lab3-Activity | GET | /api/teams/{teamId}/activities | 团队活动日志（成员，分页） |
+| Lab4-TaskLog | GET | /api/tasks/{taskId}/logs | 个人任务操作日志（任务 owner，limit 可选） |
+| Lab4-TaskLog | GET | /api/teams/{teamId}/tasks/{taskId}/logs | 团队任务操作日志（成员，limit 可选） |
 
 ---
 
@@ -1215,3 +1217,122 @@ GET /api/teams/{teamId}/activities  [Member]    query: limit (≤200, 默认 50)
 | `DELETE /api/teams/{teamId}/members/{userId}` | 自动 unassign 该用户的任务 + 写活动日志 |
 | `PUT    /api/tasks/{id}` | DONE 时校验前置（个人任务） |
 | `DELETE /api/tasks/{id}` | 级联清理个人任务依赖 |
+
+---
+
+## Lab4 接口增量
+
+> 设计依据：`docs/lab4_dev_plan.md` §6。  
+> **团队任务操作日志 v1**（`feature/backend-team-task-log`）已实现：创建写日志、状态变更写日志、查询接口。个人任务日志由 `feature/backend-personal-task-log` 负责。
+
+### 任务操作日志 — 查询
+
+```
+GET /api/tasks/{taskId}/logs                           [Personal task owner]
+GET /api/teams/{teamId}/tasks/{taskId}/logs           [Team member]
+```
+
+查询参数：
+
+- `limit`：可选，默认 `20`；`limit <= 0` 时 Service 层按 `20` 处理；最大 `100`
+
+返回字段（`TaskLogVO`）：
+
+- `id`
+- `taskId`
+- `teamId`（个人任务为 `null`）
+- `actorId`
+- `actorName`
+- `action`（见 `TaskLogAction` 枚举）
+- `targetType`（团队任务为 `TEAM_TASK`）
+- `summary`
+- `detailJson`
+- `taskTitleSnapshot`
+- `createdAt`（格式 `yyyy-MM-dd HH:mm:ss`）
+
+排序：按 `created_at DESC, id DESC` 倒序。
+
+#### 团队任务日志查询 — 权限与错误
+
+| 场景 | HTTP | `code` | `message`（示例） |
+|---|---|---|---|
+| 非团队成员 | 403 | `60301` (`NOT_TEAM_MEMBER`) | 您不是该团队成员 |
+| 团队不存在（含已解散） | 404 | `60401` (`TEAM_NOT_FOUND`) | 团队不存在 |
+| 任务不存在或不属于该 `teamId` | 404 | `60402` (`TEAM_TASK_NOT_FOUND`) | 团队任务不存在 |
+| 路径参数非正整数 | 400 | `40000` (`PARAM_ERROR`) | 参数校验失败 |
+
+无权限或资源不存在时，响应体 `data` 为 `null`，不得返回日志数组。
+
+响应示例（成功）：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": [
+    {
+      "id": 2,
+      "taskId": 15,
+      "teamId": 3,
+      "actorId": 7,
+      "actorName": "team_member",
+      "action": "TASK_STATUS_CHANGED",
+      "targetType": "TEAM_TASK",
+      "summary": "将任务状态从 TODO 改为 IN_PROGRESS",
+      "detailJson": "{\"oldStatus\":\"TODO\",\"newStatus\":\"IN_PROGRESS\"}",
+      "taskTitleSnapshot": "集成测试任务",
+      "createdAt": "2026-06-08 14:30:00"
+    },
+    {
+      "id": 1,
+      "taskId": 15,
+      "teamId": 3,
+      "actorId": 5,
+      "actorName": "team_admin",
+      "action": "TASK_CREATED",
+      "targetType": "TEAM_TASK",
+      "summary": "创建了任务",
+      "detailJson": null,
+      "taskTitleSnapshot": "集成测试任务",
+      "createdAt": "2026-06-08 14:00:00"
+    }
+  ]
+}
+```
+
+权限说明：
+
+- 个人任务日志仅任务 owner 可查看；
+- 团队任务日志：调用方必须是该 `teamId` 的团队成员（`TeamPermissionService.requireMembership`）；查询前校验团队存在，再校验 `team_tasks` 中 `(taskId, teamId)` 匹配；
+- 无权限访问不能只依赖前端隐藏按钮，后端必须返回合理错误。
+
+### 团队任务操作日志 — 写入（v1 已实现）
+
+写入在 **`TeamTaskServiceImpl` 业务事务内**完成，调用 `TaskOperationLogService.recordTeamTaskAction`；`TeamTaskLogController` **仅负责查询**。操作人取自 `CurrentUserIdProvider.currentUserId()`，不信任前端传入的用户 ID。
+
+| 业务操作 | HTTP 入口 | 写入时机 | `action` | `summary` | `detail_json` |
+|---|---|---|---|---|---|
+| 创建团队任务 | `POST /api/teams/{teamId}/tasks` | 任务落库成功后同事务写入 | `TASK_CREATED` | `创建了任务` | `null` |
+| 负责人 PATCH 状态 | `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 状态实际变更后 | `TASK_STATUS_CHANGED` | `将任务状态从 {old} 改为 {new}` | `{"oldStatus":"...","newStatus":"..."}` |
+| Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 仅当 `status` 发生变化时 | `TASK_STATUS_CHANGED` | 同上 | 同上 |
+
+v1 **尚未**写入 `team_task_logs` 的操作（留待最终版）：
+
+- 仅修改标题 / 描述 / 优先级 / 截止时间（状态不变）
+- 修改负责人（`assigneeId`）
+- 删除团队任务（删除仍走 Lab3 `ActivityLogService` → `team_activities`）
+- 依赖增删、成员离队导致 unassign
+
+边界约定（v1 当前行为）：
+
+- 新旧状态相同：不追加 `TASK_STATUS_CHANGED` 日志；
+- 因前置依赖未完成导致 PATCH/PUT 改 DONE 失败：不写状态变更日志；
+- 任务已存在但尚无日志记录（历史数据）：查询返回空数组 `[]`，HTTP 200。
+
+#### 受团队任务写日志影响的旧接口（行为增量，路径不变）
+
+| 路径 | Lab4 v1 增量 |
+|---|---|
+| `POST /api/teams/{teamId}/tasks` | 成功后追加 1 条 `TASK_CREATED` 到 `team_task_logs` |
+| `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 状态变更时追加 `TASK_STATUS_CHANGED` |
+| `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态变更时追加 `TASK_STATUS_CHANGED`（非状态字段变更不写日志） |

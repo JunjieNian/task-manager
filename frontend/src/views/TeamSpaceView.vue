@@ -147,9 +147,10 @@
                     {{ formatUpdatedAt(row.updatedAt) }}
                   </template>
                 </el-table-column>
-                <el-table-column label="操作" width="340">
+                <el-table-column label="操作" width="420">
                   <template #default="{ row }">
-                    <el-button size="small" @click="openTaskDetail(row)">依赖</el-button>
+                    <el-button size="small" @click="openTaskDetail(row, 'logs')">详情/日志</el-button>
+                    <el-button size="small" @click="openTaskDetail(row, 'dependencies')">依赖</el-button>
                     <el-button
                       v-if="['Admin', 'Owner'].includes(currentUserRole)"
                       type="primary"
@@ -193,43 +194,58 @@
       </el-col>
     </el-row>
 
-    <!-- 任务详情侧栏（含依赖面板） -->
+    <!-- 任务详情侧栏（Lab4 操作记录 + Lab3 依赖面板） -->
     <el-drawer
       v-model="taskDetailVisible"
-      :title="selectedTask?.title || '任务详情'"
-      size="440px"
+      :title="selectedTask ? `${selectedTask.title} · 任务详情` : '任务详情'"
+      size="520px"
       direction="rtl"
     >
       <template v-if="selectedTask">
-        <el-descriptions :column="1" border size="small">
-          <el-descriptions-item label="状态">
-            <el-tag :type="statusTagType(selectedTask.status)" size="small">
-              {{ statusLabel(selectedTask.status) }}
-            </el-tag>
-          </el-descriptions-item>
-          <el-descriptions-item label="优先级">
-            <el-tag :type="priorityTagType(selectedTask.priority)" size="small">
-              {{ priorityLabel(selectedTask.priority) }}
-            </el-tag>
-          </el-descriptions-item>
-          <el-descriptions-item label="负责人">
-            {{ getAssigneeName(selectedTask) }}
-          </el-descriptions-item>
-          <el-descriptions-item label="截止时间">
-            {{ formatDueDate(selectedTask.dueAt) }}
-          </el-descriptions-item>
-        </el-descriptions>
+        <el-tabs v-model="taskDrawerTab" class="task-drawer-tabs">
+          <el-tab-pane label="操作记录" name="logs">
+            <p class="drawer-section-hint">
+              记录该任务的创建、状态变更等关键操作。
+            </p>
+            <TaskLogList
+              ref="taskLogListRef"
+              scope="team"
+              :team-id="teamId"
+              :task-id="selectedTask.id"
+            />
+          </el-tab-pane>
 
-        <div class="drawer-dep-section">
-          <h4 class="drawer-dep-title">任务依赖</h4>
-          <TaskDependencyPanel
-            scope="team"
-            :team-id="teamId"
-            :task-id="selectedTask.id"
-            :editable="['Admin', 'Owner'].includes(currentUserRole)"
-            @changed="handleDependencyChanged"
-          />
-        </div>
+          <el-tab-pane label="任务详情" name="detail">
+            <el-descriptions :column="1" border size="small">
+              <el-descriptions-item label="状态">
+                <el-tag :type="statusTagType(selectedTask.status)" size="small">
+                  {{ statusLabel(selectedTask.status) }}
+                </el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="优先级">
+                <el-tag :type="priorityTagType(selectedTask.priority)" size="small">
+                  {{ priorityLabel(selectedTask.priority) }}
+                </el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="负责人">
+                {{ getAssigneeName(selectedTask) }}
+              </el-descriptions-item>
+              <el-descriptions-item label="截止时间">
+                {{ formatDueDate(selectedTask.dueAt) }}
+              </el-descriptions-item>
+            </el-descriptions>
+          </el-tab-pane>
+
+          <el-tab-pane label="任务依赖" name="dependencies">
+            <TaskDependencyPanel
+              scope="team"
+              :team-id="teamId"
+              :task-id="selectedTask.id"
+              :editable="['Admin', 'Owner'].includes(currentUserRole)"
+              @changed="handleDependencyChanged"
+            />
+          </el-tab-pane>
+        </el-tabs>
       </template>
     </el-drawer>
 
@@ -246,7 +262,7 @@
       :task="editingTask"
       :team-id="teamId"
       :members="members"
-      @task-updated="fetchTasks"
+      @task-updated="handleTaskUpdated"
     />
 
     <MemberRoleDialog
@@ -293,6 +309,7 @@ import { teamTaskApi } from '@/api/teamTask'
 import TeamTaskEditDialog from '@/components/TeamTaskEditDialog.vue'
 import MemberRoleDialog from '@/components/MemberRoleDialog.vue'
 import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
+import TaskLogList from '@/components/TaskLogList.vue'
 import TransferOwnerDialog from '@/components/TransferOwnerDialog.vue'
 import TeamActivityList from '@/components/TeamActivityList.vue'
 import { shouldShowNetworkError } from '@/utils/requestError'
@@ -327,6 +344,8 @@ const memberDialogVisible = ref(false)
 const memberLoading = ref(false)
 const selectedTask = ref(null)
 const taskDetailVisible = ref(false)
+const taskDrawerTab = ref('logs')
+const taskLogListRef = ref(null)
 const memberFormRef = ref(null)
 const memberForm = reactive({ username: '' })
 
@@ -381,6 +400,13 @@ const fetchTasks = async () => {
   try {
     const res = await teamTaskApi.list(teamId.value)
     tasks.value = res.data || []
+
+    if (selectedTask.value) {
+      const refreshedTask = tasks.value.find(task => task.id === selectedTask.value.id)
+      selectedTask.value = refreshedTask || null
+      taskDetailVisible.value = Boolean(refreshedTask) && taskDetailVisible.value
+    }
+
     await loadTeamDependencyBadges()
     openTaskFromRouteQuery()
   } catch (error) {
@@ -462,10 +488,16 @@ const openRoleDialog = (member) => {
   roleDialogVisible.value = true
 }
 
-/** 打开任务详情侧栏（展示依赖面板） */
-const openTaskDetail = (task) => {
+/** 打开任务详情侧栏（Lab4 操作记录 / Lab3 依赖面板） */
+const openTaskDetail = (task, tab = 'logs') => {
   selectedTask.value = task
+  taskDrawerTab.value = tab
   taskDetailVisible.value = true
+}
+
+const refreshSelectedTaskLog = async (taskId = selectedTask.value?.id) => {
+  if (!taskDetailVisible.value || !taskId || selectedTask.value?.id !== taskId) return
+  await taskLogListRef.value?.reload()
 }
 
 const openTaskFromRouteQuery = async () => {
@@ -476,7 +508,7 @@ const openTaskFromRouteQuery = async () => {
   if (!matchedTask) return
 
   activeTab.value = 'tasks'
-  openTaskDetail(matchedTask)
+  openTaskDetail(matchedTask, route.query.panel === 'dependency' ? 'dependencies' : 'logs')
 
   if (route.query.panel === 'dependency') {
     await router.replace({ name: 'TeamSpace', params: { id: teamId.value } })
@@ -484,7 +516,15 @@ const openTaskFromRouteQuery = async () => {
 }
 
 const handleDependencyChanged = async () => {
+  const taskId = selectedTask.value?.id
   await fetchTasks()
+  await refreshSelectedTaskLog(taskId)
+}
+
+const handleTaskUpdated = async () => {
+  const taskId = editingTask.value?.id
+  await fetchTasks()
+  await refreshSelectedTaskLog(taskId)
 }
 
 const completeTask = async (task) => {
@@ -492,6 +532,7 @@ const completeTask = async (task) => {
     await teamTaskApi.patchStatus(teamId.value, task.id, { status: 'DONE' })
     ElMessage.success('任务已完成')
     await fetchTasks()
+    await refreshSelectedTaskLog(task.id)
   } catch (err) {
     if (shouldShowNetworkError(err)) {
       ElMessage.error('操作失败')
@@ -558,6 +599,7 @@ const changeTaskStatus = async (task) => {
     await teamTaskApi.patchStatus(teamId.value, task.id, { status: nextStatus })
     ElMessage.success('任务状态已更新')
     await fetchTasks()
+    await refreshSelectedTaskLog(task.id)
   } catch (err) {
     if (shouldShowNetworkError(err)) {
       ElMessage.error('更新状态失败')
@@ -645,15 +687,15 @@ const onTransferDone = async () => {
   color: #e2e8f0;
 }
 
-.drawer-dep-section {
-  margin-top: 20px;
+.task-drawer-tabs {
+  min-height: 100%;
 }
 
-.drawer-dep-title {
+.drawer-section-hint {
   margin: 0 0 12px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #cbd5e1;
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .page-header {

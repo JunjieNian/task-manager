@@ -5,10 +5,14 @@ import com.example.lab1.dto.PageResult;
 import com.example.lab1.dto.TaskRequest;
 import com.example.lab1.dto.TaskVO;
 import com.example.lab1.entity.Task;
+import com.example.lab1.entity.TaskLogAction;
+import com.example.lab1.entity.TaskLogTargetType;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TaskRepository;
 import com.example.lab1.repository.TaskSpecifications;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.PersonalTaskDependencyService;
+import com.example.lab1.service.TaskOperationLogService;
 import com.example.lab1.service.TaskService;
 
 import org.springframework.data.domain.Page;
@@ -31,12 +35,18 @@ public class TaskServiceImpl implements TaskService {
 
     private final TaskRepository taskRepository;
     private final PersonalTaskDependencyService personalTaskDependencyService;
+    private final TaskOperationLogService taskOperationLogService;
+    private final CurrentUserIdProvider currentUserIdProvider;
 
     public TaskServiceImpl(
             TaskRepository taskRepository,
-            PersonalTaskDependencyService personalTaskDependencyService) {
+            PersonalTaskDependencyService personalTaskDependencyService,
+            TaskOperationLogService taskOperationLogService,
+            CurrentUserIdProvider currentUserIdProvider) {
         this.taskRepository = taskRepository;
         this.personalTaskDependencyService = personalTaskDependencyService;
+        this.taskOperationLogService = taskOperationLogService;
+        this.currentUserIdProvider = currentUserIdProvider;
     }
 
     @Override
@@ -73,6 +83,19 @@ public class TaskServiceImpl implements TaskService {
         task.setUserId(userId);
         applyRequest(task, request);
         taskRepository.save(task);
+
+        // 记录创建任务操作日志
+        taskOperationLogService.recordPersonalTaskAction(
+                userId,
+                currentUserIdProvider.currentUserId(),
+                task.getId(),
+                TaskLogAction.TASK_CREATED,
+                TaskLogTargetType.PERSONAL_TASK,
+                task.getTitle(),
+                "创建了任务",
+                null
+        );
+
         return task.getId();
     }
 
@@ -86,7 +109,26 @@ public class TaskServiceImpl implements TaskService {
         if (request.getStatus() == Task.Status.DONE) {
             personalTaskDependencyService.requireAllPredecessorsDone(taskId);
         }
+
+        // 保存旧状态，用于判断状态是否发生变更
+        Task.Status oldStatus = task.getStatus();
+
+        // 应用修改（此时 task 对象的字段会被覆盖）
         applyRequest(task, request);
+
+        // 如果状态发生了变化，记录状态变更日志
+        if (oldStatus != task.getStatus()) {
+            taskOperationLogService.recordPersonalTaskAction(
+                    userId,
+                    currentUserIdProvider.currentUserId(),
+                    task.getId(),
+                    TaskLogAction.TASK_STATUS_CHANGED,
+                    TaskLogTargetType.PERSONAL_TASK,
+                    task.getTitle(),
+                    "将任务状态从 " + oldStatus + " 改为 " + task.getStatus(),
+                    "{\"oldStatus\":\"" + oldStatus + "\",\"newStatus\":\"" + task.getStatus() + "\"}"
+            );
+        }
     }
 
     @Override

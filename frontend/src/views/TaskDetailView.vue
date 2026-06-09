@@ -61,6 +61,16 @@
             scope="personal"
             :task-id="taskId"
             :editable="true"
+            @changed="handleDependencyChanged"
+          />
+        </div>
+
+        <div class="task-log-section">
+          <h3>操作记录</h3>
+          <TaskLogList
+            ref="taskLogListRef"
+            scope="personal"
+            :task-id="taskId"
           />
         </div>
       </template>
@@ -79,6 +89,7 @@ import { formatDateTime } from '@/utils/date'
 import { shouldShowNetworkError } from '@/utils/requestError'
 import { statusLabel, statusTagType, priorityLabel, priorityTagType } from '@/constants/task'
 import TaskDependencyPanel from '@/components/TaskDependencyPanel.vue'
+import TaskLogList from '@/components/TaskLogList.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -87,6 +98,7 @@ const taskStore = useTaskStore()
 const taskId = computed(() => route.params.id)
 const task = computed(() => taskStore.currentTask)
 const statusLoading = ref(false)
+const taskLogListRef = ref(null)
 
 /** 页面挂载时根据路由参数加载任务详情 */
 onMounted(async () => {
@@ -112,6 +124,7 @@ async function handleQuickStatus() {
     if (res.code === 0) {
       ElMessage.success(successMessage)
       await taskStore.fetchTask(taskId.value)
+      await taskLogListRef.value?.reload()
     }
   } catch (err) {
     if (shouldShowNetworkError(err)) {
@@ -121,6 +134,10 @@ async function handleQuickStatus() {
   } finally {
     statusLoading.value = false
   }
+}
+
+async function handleDependencyChanged() {
+  await taskLogListRef.value?.reload()
 }
 </script>
 
@@ -172,7 +189,12 @@ async function handleQuickStatus() {
   margin-top: var(--space-4);
 }
 
-.task-dependency-section h3 {
+.task-log-section {
+  margin-top: var(--space-4);
+}
+
+.task-dependency-section h3,
+.task-log-section h3 {
   margin: 0 0 var(--space-2);
   font-size: 15px;
   font-weight: 600;
