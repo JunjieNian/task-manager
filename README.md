@@ -2,7 +2,7 @@
 
 ## 1. 项目简介
 
-本项目是软件工程课程的软件工程实验仓库，采用**前后端分离**架构，从 Lab1 的个人任务管理逐步扩展到 Lab2 团队协作，并在当前主线中完成 **Lab3** 的依赖管理、团队生命周期与活动审计能力。当前仓库已落地的核心功能包括：
+本项目是软件工程课程的软件工程实验仓库，采用**前后端分离**架构，从 Lab1 的个人任务管理逐步扩展到 Lab2 团队协作、Lab3 依赖管理与团队生命周期，并在当前主线中推进 **Lab4** 的任务操作日志与质量回归能力。当前仓库已落地的核心功能包括：
 
 - 用户注册、登录、JWT 登录状态维护
 - **个人任务**的创建、查看、修改、删除（用户间数据隔离）
@@ -17,6 +17,11 @@
   - Owner 转让所有权给 Admin
   - Owner 解散团队
 - **团队活动日志（Lab3）**：记录任务、成员、依赖、生命周期相关关键操作
+- **任务操作日志（Lab4）**：
+  - 个人任务创建 / 状态变更日志
+  - 团队任务创建 / 状态变更日志
+  - 个人与团队任务日志查询接口
+  - 日志接口权限兜底与质量回归测试
 
 项目代码采用前后端分离结构，前端使用 Vue 3 + Vite，后端使用 Spring Boot 3 + Spring Security + JPA，数据库使用 MySQL 8。
 
@@ -177,6 +182,7 @@ mvn test
 ### 测试与依赖说明
 
 - **后端**：`mvn test` 包含单元测试与基于嵌入式 H2 的集成测试（如 `TaskSpecificationsIntegrationTest`、`TeamTaskRepositoryIntegrationTest` 等，不依赖本机 MySQL）；任务列表的**关键字检索**与**默认排序**以后端实现及 `docs/api.md` §6.1 为准。
+- **Lab4 质量门禁**：成员 E 补充的个人日志与回归测试可用 `mvn -Dtest=TaskServiceImplTest,Lab4QualityCoverageIntegrationTest test` 快速验证。
 - **前端**：可定期执行 `npm audit`，若提示漏洞可尝试 `npm audit fix`（以不破坏构建为准）。
 
 ---
@@ -188,6 +194,9 @@ mvn test
 - Lab2 开发方案：`docs/lab2_dev_plan.md`
 - Lab3 开发方案：`docs/lab3_dev_plan.md`
 - Lab3 设计决策：`docs/lab3_decisions.md`
+- Lab4 开发方案：`docs/lab4_dev_plan.md`
+- Lab4 测试用例与截图计划：`docs/lab4_test_cases.md`
+- Lab4 AI 协作记录：`docs/lab4_ai_notes.md`
 - 小组分工：`docs/team-role.md`
 - Git 协作规范：`docs/team-rule.md`
 - 前端说明：`frontend/README.md`
@@ -197,7 +206,7 @@ mvn test
 
 ## 9. 当前说明
 
-- 当前 `main` 已完成 **Lab3 主功能**，并合入依赖流程 / 参数校验 / 权限一致性相关 hotfix
+- 当前 `develop` 已完成 **Lab4 v1 团队任务日志基础能力**，并补充成员 E 的个人日志质量门禁与 Lab1~Lab3 回归测试
 - 当前整合分支默认后端端口为 `8081`
 - 前端通过 `/api` 代理访问后端，无需在代码里写完整域名
 - 登录后 JWT 通过 HttpOnly Cookie 下发，前端使用 `withCredentials: true` 自动携带，刷新页面后通过 `/api/auth/me` 恢复登录状态
