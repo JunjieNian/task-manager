@@ -114,6 +114,10 @@ const TARGET_TYPE_LABEL = {
 }
 
 function actionText(item) {
+  if (item.action === 'MEMBER_REMOVED') {
+    return item.targetId ? `移除了成员（成员 #${item.targetId}）` : '移除了成员'
+  }
+
   const base = ACTION_TEXT_MAP[item.action] || item.action
   const targetLabel = TARGET_TYPE_LABEL[item.targetType] || ''
   if (item.targetId && targetLabel) {
