@@ -5,18 +5,23 @@ import com.example.lab1.dto.DependencyImpactVO;
 import com.example.lab1.dto.TeamTaskRequest;
 import com.example.lab1.dto.TeamTaskVO;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
+import com.example.lab1.entity.TaskLogAction;
+import com.example.lab1.entity.TaskLogTargetType;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.entity.User;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.ActivityLogService;
+import com.example.lab1.service.TaskOperationLogService;
 import com.example.lab1.service.TeamPermissionService;
 import com.example.lab1.service.TeamTaskDependencyService;
 import com.example.lab1.service.TeamTaskService;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,6 +44,8 @@ public class TeamTaskServiceImpl implements TeamTaskService {
     private final TeamPermissionService teamPermissionService;
     private final TeamTaskDependencyService teamTaskDependencyService;
     private final ActivityLogService activityLogService;
+    private final TaskOperationLogService taskOperationLogService;
+    private final CurrentUserIdProvider currentUserIdProvider;
 
     public TeamTaskServiceImpl(
             TeamTaskRepository teamTaskRepository,
@@ -46,13 +53,17 @@ public class TeamTaskServiceImpl implements TeamTaskService {
             UserRepository userRepository,
             TeamPermissionService teamPermissionService,
             TeamTaskDependencyService teamTaskDependencyService,
-            ActivityLogService activityLogService) {
+            ActivityLogService activityLogService,
+            TaskOperationLogService taskOperationLogService,
+            CurrentUserIdProvider currentUserIdProvider) {
         this.teamTaskRepository = teamTaskRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.userRepository = userRepository;
         this.teamPermissionService = teamPermissionService;
         this.teamTaskDependencyService = teamTaskDependencyService;
         this.activityLogService = activityLogService;
+        this.taskOperationLogService = taskOperationLogService;
+        this.currentUserIdProvider = currentUserIdProvider;
     }
 
     @Override
@@ -78,6 +89,7 @@ public class TeamTaskServiceImpl implements TeamTaskService {
     }
 
     @Override
+    @Transactional
     public long createTask(long userId, long teamId, TeamTaskRequest request) {
         teamPermissionService.requireAdmin(teamId, userId);
         requireAssigneeInTeamIfPresent(teamId, request.getAssigneeId());
@@ -91,10 +103,23 @@ public class TeamTaskServiceImpl implements TeamTaskService {
         entity.setStatus(request.getStatus());
         entity.setPriority(request.getPriority());
         entity.setDueAt(request.getDueAt());
-        return teamTaskRepository.save(entity).getId();
+        teamTaskRepository.save(entity);
+
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                currentUserIdProvider.currentUserId(),
+                entity.getId(),
+                TaskLogAction.TASK_CREATED,
+                TaskLogTargetType.TEAM_TASK,
+                entity.getTitle(),
+                "创建了任务",
+                null);
+
+        return entity.getId();
     }
 
     @Override
+    @Transactional
     public void updateTask(long userId, long teamId, long taskId, TeamTaskRequest request) {
         teamPermissionService.requireAdmin(teamId, userId);
         requireAssigneeInTeamIfPresent(teamId, request.getAssigneeId());
@@ -109,6 +134,8 @@ public class TeamTaskServiceImpl implements TeamTaskService {
         if (request.getStatus() == TeamTask.Status.DONE) {
             teamTaskDependencyService.requireAllPredecessorsDone(teamId, taskId);
         }
+
+        TeamTask.Status oldStatus = task.getStatus();
         task.setTitle(request.getTitle());
         task.setDescription(request.getDescription());
         task.setStatus(request.getStatus());
@@ -116,9 +143,11 @@ public class TeamTaskServiceImpl implements TeamTaskService {
         task.setDueAt(request.getDueAt());
         task.setAssigneeId(request.getAssigneeId());
         teamTaskRepository.save(task);
+        recordStatusChangeLogIfNeeded(teamId, taskId, task, oldStatus);
     }
 
     @Override
+    @Transactional
     public void patchStatus(long userId, long teamId, long taskId,
             UpdateTeamTaskStatusRequest request) {
         teamPermissionService.requireMembership(teamId, userId);
@@ -133,8 +162,11 @@ public class TeamTaskServiceImpl implements TeamTaskService {
         if (request.getStatus() == TeamTask.Status.DONE) {
             teamTaskDependencyService.requireAllPredecessorsDone(teamId, taskId);
         }
+
+        TeamTask.Status oldStatus = task.getStatus();
         task.setStatus(request.getStatus());
         teamTaskRepository.save(task);
+        recordStatusChangeLogIfNeeded(teamId, taskId, task, oldStatus);
     }
 
     @Override
@@ -165,6 +197,26 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                         impact.getTotalRemoved());
         activityLogService.record(
                 teamId, actorId, ACTION_TASK_DELETED, TARGET_TYPE_TEAM_TASK, taskId, payload);
+    }
+
+    private void recordStatusChangeLogIfNeeded(
+            long teamId, long taskId, TeamTask task, TeamTask.Status oldStatus) {
+        if (oldStatus == task.getStatus()) {
+            return;
+        }
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                currentUserIdProvider.currentUserId(),
+                taskId,
+                TaskLogAction.TASK_STATUS_CHANGED,
+                TaskLogTargetType.TEAM_TASK,
+                task.getTitle(),
+                "将任务状态从 " + oldStatus + " 改为 " + task.getStatus(),
+                "{\"oldStatus\":\""
+                        + oldStatus
+                        + "\",\"newStatus\":\""
+                        + task.getStatus()
+                        + "\"}");
     }
 
     /**
