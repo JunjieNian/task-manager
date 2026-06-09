@@ -213,3 +213,43 @@ cd backend && mvn test
 
 - TC-12 负责人变更日志（当前 v1 未写 `team_task_logs`）
 - 删除 / 依赖 / 离队 unassign 等 `TaskLogAction` 枚举项
+
+---
+
+## 9. 成员 E 质量补充（`feature/lab4-quality`）
+
+> 本节用于记录成员 E 在质量收口分支补充的自动化门禁、截图取证清单与运行结果。
+
+### 9.1 自动化测试补充映射
+
+| 质量要求 | 自动化覆盖 | 说明 |
+|---|---|---|
+| 一个业务层单元测试 | `TaskServiceImplTest.createTask_recordsCreationLog` | Mock Service 层，断言创建个人任务会调用 `recordPersonalTaskAction` 写入 `TASK_CREATED` |
+| 一个业务层单元测试 | `TaskServiceImplTest.statusChanged_recordsOperationLog` | Mock Service 层，断言个人任务状态变化会写入 `TASK_STATUS_CHANGED` 与前后状态 JSON |
+| 一个日志接口测试 | `Lab4QualityCoverageIntegrationTest.tc09_createPersonalTaskThenQueryCreationLog` | H2 + 真实 Service + MockMvc，覆盖 `GET /api/tasks/{taskId}/logs` |
+| 一个无权限异常测试 | `Lab4QualityCoverageIntegrationTest.tc13_outsiderCannotQueryPersonalTaskLogs` | 非拥有者读取个人任务日志返回 404，`data=null`，避免泄露私有日志 |
+| 一个 Lab1~Lab3 回归测试 | `Lab4QualityCoverageIntegrationTest.lab1ToLab3Regression_personalCrudAndDependencyGate` | 覆盖个人任务创建 / 更新 / 删除、依赖 DONE 门禁与依赖删除清理 |
+
+### 9.2 成员 E 推荐运行命令
+
+```bash
+cd backend
+mvn -Dtest=TaskServiceImplTest,Lab4QualityCoverageIntegrationTest test
+```
+
+### 9.3 本次运行结果
+
+| 日期 | 命令 | 结果 |
+|---|---|---|
+| 2026-06-09 | `mvn -Dtest=TaskServiceImplTest,Lab4QualityCoverageIntegrationTest test` | 通过：`Tests run: 15, Failures: 0, Errors: 0, Skipped: 0` |
+
+### 9.4 截图取证清单（至少 4 条）
+
+| 截图编号 | 对应用例 | 建议文件名 | 必须包含的可验证信息 |
+|---|---|---|---|
+| SC-01 | TC-09 | `SC-01-TC-09-创建个人任务日志.png` | `/api/tasks/{taskId}/logs` 返回 `TASK_CREATED`、当前操作人、任务标题快照 |
+| SC-02 | TC-10 | `SC-02-TC-10-个人任务状态变更日志.png` | 状态从 `TODO` 到 `DONE` 或 `IN_PROGRESS` 的日志摘要与 `detailJson` |
+| SC-03 | TC-11 | `SC-03-TC-11-创建团队任务日志.png` | `/api/teams/{teamId}/tasks/{taskId}/logs` 返回 `TASK_CREATED`，团队成员可读 |
+| SC-04 | TC-14 | `SC-04-TC-14-非成员读取团队日志被拒绝.png` | HTTP 403、`code=60301`、`data=null`，无日志内容泄露 |
+
+截图建议由组长在联调环境统一截取；成员 E 负责确保截图编号、测试用例编号、自动化覆盖与实验报告引用保持一致。
