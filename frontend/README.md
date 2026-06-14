@@ -46,6 +46,7 @@ cd frontend
 npm install
 npm run dev      # 默认 http://127.0.0.1:5173
 npm run build    # 输出到 dist/
+npm test         # 冒烟：执行 production build（当前无独立单元测试框架）
 ```
 
 ## 5. 代理
@@ -77,5 +78,5 @@ npm run build    # 输出到 dist/
 
 ## 9. 其他
 
-- 可定期执行 `npm audit`，必要时 `npm audit fix`。
+- 可定期执行 `npm audit`，必要时 `npm audit fix`（生产依赖 axios 等可通过升级修复；`esbuild` 相关告警来自 Vite 开发依赖，需升级 Vite 8 才能完全消除，对本地 Lab 运行影响有限）。
 - Element Plus 当前为全量引入，打包体积较大；可按需改为按需引入。
