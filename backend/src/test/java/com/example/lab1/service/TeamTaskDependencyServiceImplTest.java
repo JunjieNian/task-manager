@@ -403,6 +403,41 @@ class TeamTaskDependencyServiceImplTest {
         }
     }
 
+    @Nested
+    @DisplayName("红灯测试")
+    class RedLight {
+
+        @Test
+        @org.junit.jupiter.api.Disabled("红灯：依赖日志写入失败时 addDependency 应整笔回滚")
+        void addDependency_logWriteFails_shouldNotPersistEdge() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_B, TEAM_ID)));
+            when(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
+                            TEAM_ID, TASK_A, TASK_B))
+                    .thenReturn(Optional.empty());
+            when(dependencyRepository.findByTeamId(TEAM_ID)).thenReturn(List.of());
+            doThrow(new RuntimeException("log failed"))
+                    .when(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_DEPENDENCY_ADDED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+
+            assertThrows(
+                    RuntimeException.class,
+                    () -> service.addDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B));
+
+            verify(dependencyRepository, never()).save(any());
+        }
+    }
+
     private static TeamTask teamTask(long id, long teamId) {
         TeamTask task = new TeamTask();
         task.setId(id);

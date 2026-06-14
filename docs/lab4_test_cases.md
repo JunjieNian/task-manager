@@ -226,6 +226,19 @@ cd backend && mvn test
 | TC-07 成员离队 unassign | `Lab4TeamTaskDependencyAndLeaveLogIntegrationTest.memberLeave_unassignsTaskAndWritesUnassignedLog` |
 | 依赖增删日志 | `TeamTaskDependencyServiceImplTest.DependencyOperationLog`；`Lab4TeamTaskDependencyAndLeaveLogIntegrationTest` |
 
+### 8.5 final 全场景测试矩阵（§8.4 最终版）
+
+| 场景 / action | 单元 | Service 集成 | Controller 集成 | Web 接口 | 越权 | 红灯 |
+|---|---|---|---|---|---|---|
+| `TASK_CREATED` | `TeamTaskServiceImplTest` | `TeamTaskCreateLogIntegrationTest` | `TeamTaskLogControllerIntegrationTest` | `TeamTaskLogControllerWebTest` | `Lab4TeamTaskLogV1UnauthorizedAccessTest` | — |
+| `TASK_STATUS_CHANGED` | `TeamTaskServiceImplTest` | `TeamTaskCreateLogIntegrationTest` | 同上 | 同上 | — | `TeamTaskServiceImplTest` |
+| `TASK_UPDATED` | `TeamTaskServiceImplTest.BasicInfoOperationLog` | `Lab4TeamTaskBasicInfoLogIntegrationTest` | `FinalLogTypesViaHttp` | `FinalLogActionSerialization` | `Lab4TeamTaskLogFinalUnauthorizedAccessTest` | — |
+| `TASK_ASSIGNEE_CHANGED` | `AssigneeChangeOperationLog` | `Lab4TeamTaskAssigneeLogIntegrationTest` | `FinalLogTypesViaHttp` | `FinalLogActionSerialization` | final 越权 + `60403` | `AssigneeChangeRedLight` |
+| `TASK_DELETED` | `DeleteTaskOperationLog` | `Lab4TeamTaskDeleteLogIntegrationTest` | `member_cannotReadLogsAfterTaskDeleted` | `FinalLogActionSerialization` | member DELETE 拒绝 | — |
+| `TASK_DEPENDENCY_*` | `DependencyOperationLog` | `Lab4TeamTaskDependencyAndLeaveLogIntegrationTest` | `Lab4TeamTaskLogFinalIntegrationTest` | `FinalLogActionSerialization` | member 加依赖拒绝 | `TeamTaskDependencyServiceImplTest.RedLight` |
+| `TASK_UNASSIGNED_BY_MEMBER_LEAVE` | `TeamLifecycleServiceImplTest` | `Lab4TeamTaskLogFinalIntegrationTest` / TC-07 | — | `FinalLogActionSerialization` | — | `leaveTeam_logWriteFails` |
+| 全 action 串联 | — | `Lab4TeamTaskLogFinalIntegrationTest.AllLogTypes` | — | — | `outsiderCannotReadLogs` | 依赖 / Lifecycle 红灯 |
+
 ---
 
 ## 9. 成员 E 质量补充（`feature/lab4-quality`）

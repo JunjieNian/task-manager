@@ -175,6 +175,50 @@ class TeamTaskLogControllerIntegrationTest {
     }
 
     @Nested
+    @DisplayName("Lab4-final — HTTP 读日志")
+    class FinalLogTypesViaHttp {
+
+        @Test
+        void member_readsUpdatedAssigneeAndDeletedLogsViaHttp() throws Exception {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("Final HTTP"));
+
+            TeamTaskRequest basic = sampleRequest("Final HTTP-改");
+            basic.setDescription("desc");
+            basic.setPriority(TeamTask.Priority.HIGH);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, basic);
+
+            TeamTaskRequest assignee = sampleRequest("Final HTTP-改", memberUserId);
+            assignee.setDescription("desc");
+            assignee.setPriority(TeamTask.Priority.HIGH);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, assignee);
+
+            when(currentUserIdProvider.currentUserId()).thenReturn(memberUserId);
+
+            mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}/logs", teamId, taskId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data", hasSize(3)))
+                    .andExpect(jsonPath("$.data[0].action").value("TASK_ASSIGNEE_CHANGED"))
+                    .andExpect(jsonPath("$.data[1].action").value("TASK_UPDATED"))
+                    .andExpect(jsonPath("$.data[2].action").value("TASK_CREATED"));
+        }
+
+        @Test
+        void member_cannotReadLogsAfterTaskDeleted() throws Exception {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("删后查"));
+
+            teamTaskService.deleteTask(adminUserId, teamId, taskId);
+
+            when(currentUserIdProvider.currentUserId()).thenReturn(memberUserId);
+
+            mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}/logs", teamId, taskId))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value(ErrorCode.TEAM_TASK_NOT_FOUND));
+        }
+    }
+
+    @Nested
     @DisplayName("边界与权限")
     class BoundaryAndPermissions {
 
@@ -337,8 +381,13 @@ class TeamTaskLogControllerIntegrationTest {
     }
 
     private static TeamTaskRequest sampleRequest(String title) {
+        return sampleRequest(title, null);
+    }
+
+    private static TeamTaskRequest sampleRequest(String title, Long assigneeId) {
         TeamTaskRequest req = new TeamTaskRequest();
         req.setTitle(title);
+        req.setAssigneeId(assigneeId);
         req.setStatus(TeamTask.Status.TODO);
         req.setPriority(TeamTask.Priority.MEDIUM);
         req.setDueAt(LocalDateTime.of(2026, 12, 31, 23, 59, 59));

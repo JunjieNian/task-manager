@@ -426,7 +426,26 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
    - ✅ 修改负责人日志（`TASK_ASSIGNEE_CHANGED`，Admin `PUT` 改 `assigneeId`）
    - ✅ 删除任务日志（`TASK_DELETED`，Admin/Owner `DELETE`；与 Lab3 `team_activities` 分工：依赖清理摘要仍写活动流）
    - ✅ 依赖变更 / 成员离队 unassign 日志（`TASK_DEPENDENCY_*`、`TASK_UNASSIGNED_BY_MEMBER_LEAVE`）
-   - 上述场景的接口与集成测试
+   - ✅ 上述场景的接口与集成测试
+
+#### 8.4.2 final 自动化测试（backend）
+
+| 类型 | 测试类 |
+|---|---|
+| 全场景集成 | `Lab4TeamTaskLogFinalIntegrationTest`（全 action 串联、删后查询、离队 unassign、边界、越权、红灯） |
+| final 越权 | `Lab4TeamTaskLogFinalUnauthorizedAccessTest`（写路径拒绝不产生日志、多日志后读越权） |
+| Lifecycle 单元 | `TeamLifecycleServiceImplTest`（无指派不写日志、Owner 离队不写日志、红灯） |
+| Dependency 单元 | `TeamTaskDependencyServiceImplTest.DependencyOperationLog` + `RedLight` |
+| Controller Web | `TeamTaskLogControllerWebTest.FinalLogActionSerialization` |
+| Controller 集成 | `TeamTaskLogControllerIntegrationTest.FinalLogTypesViaHttp` |
+| 分场景集成 | `Lab4TeamTaskBasicInfoLogIntegrationTest`、`Lab4TeamTaskAssigneeLogIntegrationTest`、`Lab4TeamTaskDeleteLogIntegrationTest`、`Lab4TeamTaskDependencyAndLeaveLogIntegrationTest` |
+| Service 单元 | `TeamTaskServiceImplTest`（Lab4 嵌套：BasicInfo / Assignee / Delete / Errors / RedLight） |
+
+运行 final 相关子集：
+
+```bash
+cd backend && mvn -Dtest=Lab4TeamTaskLogFinal*,TeamTaskLogController*,TeamLifecycleServiceImplTest,TeamTaskDependencyServiceImplTest test
+```
 
 #### 8.4.1 v1 实现摘要（与代码一致）
 

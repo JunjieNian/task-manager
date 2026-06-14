@@ -131,6 +131,116 @@ class TeamLifecycleServiceImplTest {
         verify(teamMemberRepository, never()).delete(any());
         verify(activityLogService, never()).record(anyLong(), anyLong(), anyString(),
                 anyString(), any(), anyString());
+        verify(taskOperationLogService, never())
+                .recordTeamTaskAction(
+                        anyLong(),
+                        anyLong(),
+                        anyLong(),
+                        eq(TaskLogAction.TASK_UNASSIGNED_BY_MEMBER_LEAVE),
+                        any(),
+                        any(),
+                        any(),
+                        any());
+    }
+
+    @Test
+    void leaveTeam_NoAssignedTasks_ShouldNotWriteUnassignLog() {
+        long teamId = 10L;
+        long userId = 2L;
+
+        TeamMember member = member(teamId, userId, TeamRole.MEMBER);
+        when(teamPermissionService.requireMembership(teamId, userId)).thenReturn(member);
+
+        TeamTask unassigned = new TeamTask();
+        unassigned.setId(101L);
+        unassigned.setTeamId(teamId);
+        unassigned.setTitle("无负责人");
+        unassigned.setAssigneeId(null);
+        when(teamTaskRepository.findByTeamId(teamId)).thenReturn(List.of(unassigned));
+
+        teamLifecycleService.leaveTeam(teamId, userId);
+
+        verify(teamMemberRepository).delete(member);
+        verify(taskOperationLogService, never())
+                .recordTeamTaskAction(
+                        anyLong(),
+                        anyLong(),
+                        anyLong(),
+                        eq(TaskLogAction.TASK_UNASSIGNED_BY_MEMBER_LEAVE),
+                        any(),
+                        any(),
+                        any(),
+                        any());
+    }
+
+    @Test
+    void removeMember_TargetNotAssigned_ShouldNotWriteUnassignLog() {
+        long teamId = 10L;
+        long ownerId = 1L;
+        long targetUserId = 2L;
+
+        TeamMember owner = member(teamId, ownerId, TeamRole.OWNER);
+        when(teamPermissionService.requireOwner(teamId, ownerId)).thenReturn(owner);
+
+        TeamMember target = member(teamId, targetUserId, TeamRole.MEMBER);
+        when(teamPermissionService.requireMembership(teamId, targetUserId)).thenReturn(target);
+
+        TeamTask otherAssignee = new TeamTask();
+        otherAssignee.setId(201L);
+        otherAssignee.setTeamId(teamId);
+        otherAssignee.setTitle("他人负责");
+        otherAssignee.setAssigneeId(99L);
+        when(teamTaskRepository.findByTeamId(teamId)).thenReturn(List.of(otherAssignee));
+
+        teamLifecycleService.removeMember(teamId, ownerId, targetUserId);
+
+        verify(teamMemberRepository).delete(target);
+        verify(taskOperationLogService, never())
+                .recordTeamTaskAction(
+                        anyLong(),
+                        anyLong(),
+                        anyLong(),
+                        eq(TaskLogAction.TASK_UNASSIGNED_BY_MEMBER_LEAVE),
+                        any(),
+                        any(),
+                        any(),
+                        any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.Disabled("红灯：离队 unassign 日志写入失败时应整笔回滚")
+    void leaveTeam_logWriteFails_shouldRollbackMemberRemoval() {
+        long teamId = 10L;
+        long userId = 2L;
+
+        TeamMember member = member(teamId, userId, TeamRole.MEMBER);
+        when(teamPermissionService.requireMembership(teamId, userId)).thenReturn(member);
+
+        TeamTask task = new TeamTask();
+        task.setId(100L);
+        task.setTeamId(teamId);
+        task.setTitle("回滚任务");
+        task.setAssigneeId(userId);
+        when(teamTaskRepository.findByTeamId(teamId)).thenReturn(List.of(task));
+        when(currentUserIdProvider.currentUserId()).thenReturn(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user("member_leave", userId)));
+        doThrow(new RuntimeException("log failed"))
+                .when(taskOperationLogService)
+                .recordTeamTaskAction(
+                        anyLong(),
+                        anyLong(),
+                        anyLong(),
+                        eq(TaskLogAction.TASK_UNASSIGNED_BY_MEMBER_LEAVE),
+                        any(),
+                        any(),
+                        any(),
+                        any());
+
+        assertThatThrownBy(() -> teamLifecycleService.leaveTeam(teamId, userId))
+                .isInstanceOf(RuntimeException.class);
+
+        verify(teamMemberRepository, never()).delete(any());
+        assertThat(task.getAssigneeId()).isEqualTo(userId);
     }
 
     // ==================== removeMember ====================

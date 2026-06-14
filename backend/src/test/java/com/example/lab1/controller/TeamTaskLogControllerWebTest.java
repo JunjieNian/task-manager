@@ -159,6 +159,46 @@ class TeamTaskLogControllerWebTest {
     }
 
     @Nested
+    @DisplayName("Lab4-final — 各 action 序列化")
+    class FinalLogActionSerialization {
+
+        @Test
+        void listTeamLogs_returnsUpdatedAssigneeDeletedAndDependencyActions() throws Exception {
+            when(currentUserIdProvider.currentUserId()).thenReturn(MEMBER_ID);
+
+            TaskLogVO updated = createLogVO(5L, "更新了任务标题", TaskLogAction.TASK_UPDATED,
+                    LocalDateTime.of(2026, 6, 8, 11, 0));
+            updated.setDetailJson("{\"changes\":[{\"field\":\"title\"}]}");
+
+            TaskLogVO assignee = createLogVO(4L, "将任务负责人从 未指派 改为 member_a",
+                    TaskLogAction.TASK_ASSIGNEE_CHANGED, LocalDateTime.of(2026, 6, 8, 10, 30));
+
+            TaskLogVO dependencyAdded = createLogVO(3L, "添加了前置任务依赖",
+                    TaskLogAction.TASK_DEPENDENCY_ADDED, LocalDateTime.of(2026, 6, 8, 10, 20));
+            dependencyAdded.setTargetType(TaskLogTargetType.TASK_DEPENDENCY);
+
+            TaskLogVO unassigned = createLogVO(2L, "因成员离开取消任务指派",
+                    TaskLogAction.TASK_UNASSIGNED_BY_MEMBER_LEAVE, LocalDateTime.of(2026, 6, 8, 10, 10));
+
+            TaskLogVO deleted = createLogVO(1L, "删除了任务", TaskLogAction.TASK_DELETED,
+                    LocalDateTime.of(2026, 6, 8, 10, 0));
+
+            when(taskOperationLogService.listTeamTaskLogs(MEMBER_ID, TEAM_ID, TASK_ID, 20))
+                    .thenReturn(List.of(updated, assignee, dependencyAdded, unassigned, deleted));
+
+            mockMvc.perform(get("/api/teams/{teamId}/tasks/{taskId}/logs", TEAM_ID, TASK_ID))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data", hasSize(5)))
+                    .andExpect(jsonPath("$.data[0].action").value("TASK_UPDATED"))
+                    .andExpect(jsonPath("$.data[1].action").value("TASK_ASSIGNEE_CHANGED"))
+                    .andExpect(jsonPath("$.data[2].action").value("TASK_DEPENDENCY_ADDED"))
+                    .andExpect(jsonPath("$.data[2].targetType").value("TASK_DEPENDENCY"))
+                    .andExpect(jsonPath("$.data[3].action").value("TASK_UNASSIGNED_BY_MEMBER_LEAVE"))
+                    .andExpect(jsonPath("$.data[4].action").value("TASK_DELETED"));
+        }
+    }
+
+    @Nested
     @DisplayName("边界与异常")
     class BoundaryAndErrors {
 
