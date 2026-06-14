@@ -182,6 +182,7 @@
 |---|---|
 | TC-11 创建团队任务生成日志 | `Lab4TeamTaskLogV1IntegrationTest.tc11_createTaskThenQueryLogsViaHttp`；`TeamTaskCreateLogIntegrationTest.createTask_persistsCreationLogReadableByMember` |
 | TC-11 状态变更日志（联调时可一并验证） | `Lab4TeamTaskLogV1IntegrationTest.patchStatusThenQueryLogsViaHttp`；`TeamTaskCreateLogIntegrationTest.patchStatus_appendsStatusChangeLog` |
+| TC-12 修改负责人生成日志 | `Lab4TeamTaskAssigneeLogIntegrationTest.tc12_reassignViaPut_memberQueriesAssigneeChangedLog`；`TeamTaskCreateLogIntegrationTest.updateTask_reassignAssignee_appendsAssigneeChangedLog`；`TeamTaskServiceImplTest.AssigneeChangeOperationLog` / `AssigneeChangeErrorsAndBoundary` |
 | TC-14 非成员查团队任务日志 | `Lab4TeamTaskLogV1UnauthorizedAccessTest.tc14_outsiderCannotQueryTeamTaskLogs`；`TeamTaskLogControllerWebTest.listTeamLogs_notMemberReturnsForbidden` |
 
 ### 8.2 测试分层
@@ -190,7 +191,7 @@
 |---|---|---|
 | Service 单元 | `TaskOperationLogServiceImplTest`、`TeamTaskServiceImplTest` | Mock 仓储与权限，断言写/读逻辑 |
 | 接口（Web） | `TeamTaskLogControllerWebTest` | Mock Service，验证 HTTP 状态码与 JSON |
-| Service 集成 | `TeamTaskCreateLogIntegrationTest`、`TeamTaskLogQueryIntegrationTest` | H2 + 真实 Service |
+| Service 集成 | `TeamTaskCreateLogIntegrationTest`、`TeamTaskLogQueryIntegrationTest`、`Lab4TeamTaskAssigneeLogIntegrationTest`、`Lab4TeamTaskBasicInfoLogIntegrationTest` | H2 + 真实 Service |
 | Controller 集成 | `TeamTaskLogControllerIntegrationTest` | H2 + MockMvc GET 全链路 |
 | v1 端到端 | `Lab4TeamTaskLogV1IntegrationTest` | POST 创建 → PATCH 状态 → GET 查询 |
 | 越权 | `Lab4TeamTaskLogV1UnauthorizedAccessTest` | 非成员 / 跨团队 taskId / 不存在团队 |
@@ -209,10 +210,15 @@ cd backend && mvn -Dtest=Lab4TeamTaskLogV1*,TeamTaskLog*,TeamTaskCreateLog* test
 cd backend && mvn test
 ```
 
-### 8.4 v1 范围外（最终版再补自动化）
+### 8.4 final 增量（负责人变更，已实现）
 
-- TC-12 负责人变更日志（当前 v1 未写 `team_task_logs`）
-- 删除 / 依赖 / 离队 unassign 等 `TaskLogAction` 枚举项
+| 手工用例 | 自动化覆盖 |
+|---|---|
+| TC-12 修改负责人 | `Lab4TeamTaskAssigneeLogIntegrationTest`（HTTP PUT + GET、越权 403/60403、取消指派、组合变更） |
+| TC-12 异常与边界 | `TeamTaskServiceImplTest.AssigneeChangeErrorsAndBoundary`；`TeamTaskCreateLogIntegrationTest.AssigneeChangeLogBoundary` |
+| TC-12 红灯（可选） | `TeamTaskServiceImplTest.AssigneeChangeRedLight`；`TeamTaskServiceImplRobustnessRedLightTest.AssigneeChangeOperationLog`（`@Disabled`） |
+
+**仍待 final 后续增量**：删除 / 依赖 / 离队 unassign 等 `TaskLogAction` 枚举项
 
 ---
 

@@ -220,6 +220,109 @@ class TeamTaskCreateLogIntegrationTest {
             assertThat(logs.get(0).getDetailJson()).contains("\"field\":\"title\"");
             assertEquals(TaskLogAction.TASK_CREATED, logs.get(1).getAction());
         }
+
+        @Test
+        void updateTask_reassignAssignee_appendsAssigneeChangedLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long assigneeA = userRepository.save(user("负责人A")).getId();
+            long assigneeB = userRepository.save(user("负责人B")).getId();
+            saveMemberOnTeam(assigneeA, TeamRole.MEMBER);
+            saveMemberOnTeam(assigneeB, TeamRole.MEMBER);
+
+            long taskId =
+                    teamTaskService.createTask(
+                            adminUserId, teamId, sampleRequest("负责人集成", assigneeA));
+
+            TeamTaskRequest req = sampleRequest("负责人集成", assigneeB);
+            req.setStatus(TeamTask.Status.TODO);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, req);
+
+            var logs = taskOperationLogService.listTeamTaskLogs(memberUserId, teamId, taskId, 20);
+
+            assertEquals(2, logs.size());
+            assertEquals(TaskLogAction.TASK_ASSIGNEE_CHANGED, logs.get(0).getAction());
+            assertEquals("将任务负责人从 负责人A 改为 负责人B", logs.get(0).getSummary());
+        }
+    }
+
+    @Nested
+    @DisplayName("负责人变更日志 — 边界与异常")
+    class AssigneeChangeLogBoundary {
+
+        @Test
+        void updateTask_invalidAssignee_throws60403_logCountUnchanged() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("非法负责人"));
+
+            TeamTaskRequest req = sampleRequest("非法负责人", outsiderUserId);
+            req.setStatus(TeamTask.Status.TODO);
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> teamTaskService.updateTask(adminUserId, teamId, taskId, req));
+
+            assertEquals(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER, ex.getCode());
+            assertEquals("指派对象不是该团队成员", ex.getMessage());
+            assertEquals(1, teamTaskLogRepository.count());
+        }
+
+        @Test
+        void updateTask_unassignAssignee_appendsAssigneeChangedLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long assigneeId = userRepository.save(user("待取消")).getId();
+            saveMember(assigneeId, TeamRole.MEMBER);
+
+            long taskId =
+                    teamTaskService.createTask(
+                            adminUserId, teamId, sampleRequest("取消指派集成", assigneeId));
+
+            TeamTaskRequest req = sampleRequest("取消指派集成", null);
+            req.setStatus(TeamTask.Status.TODO);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, req);
+
+            List<TaskLogVO> logs =
+                    taskOperationLogService.listTeamTaskLogs(memberUserId, teamId, taskId, 20);
+
+            assertEquals(2, logs.size());
+            assertEquals(TaskLogAction.TASK_ASSIGNEE_CHANGED, logs.get(0).getAction());
+            assertEquals("将任务负责人从 待取消 改为 未指派", logs.get(0).getSummary());
+        }
+
+        @Test
+        void updateTask_assigneeAndStatusChange_appendsBothLogs() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long assigneeId = userRepository.save(user("状态负责人")).getId();
+            saveMember(assigneeId, TeamRole.MEMBER);
+
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("双日志负责人", null));
+
+            TeamTaskRequest req = sampleRequest("双日志负责人", assigneeId);
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, req);
+
+            List<TaskLogVO> logs =
+                    taskOperationLogService.listTeamTaskLogs(adminUserId, teamId, taskId, 20);
+
+            assertEquals(3, logs.size());
+            assertEquals(TaskLogAction.TASK_STATUS_CHANGED, logs.get(0).getAction());
+            assertEquals(TaskLogAction.TASK_ASSIGNEE_CHANGED, logs.get(1).getAction());
+            assertEquals(TaskLogAction.TASK_CREATED, logs.get(2).getAction());
+        }
+
+        @Test
+        void updateTask_sameAssignee_doesNotAppendAssigneeLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long taskId =
+                    teamTaskService.createTask(
+                            adminUserId, teamId, sampleRequest("负责人不变", memberUserId));
+
+            TeamTaskRequest req = sampleRequest("负责人不变", memberUserId);
+            req.setStatus(TeamTask.Status.TODO);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, req);
+
+            assertEquals(1, teamTaskLogRepository.count());
+        }
     }
 
     @Nested
@@ -420,6 +523,10 @@ class TeamTaskCreateLogIntegrationTest {
         teamMemberRepository.save(member);
     }
 
+    private void saveMemberOnTeam(long userId, TeamRole role) {
+        saveMember(userId, role);
+    }
+
     private static User user(String username) {
         User user = new User();
         user.setUsername(username);
@@ -439,8 +546,13 @@ class TeamTaskCreateLogIntegrationTest {
     }
 
     private static TeamTaskRequest sampleRequest(String title) {
+        return sampleRequest(title, null);
+    }
+
+    private static TeamTaskRequest sampleRequest(String title, Long assigneeId) {
         TeamTaskRequest req = new TeamTaskRequest();
         req.setTitle(title);
+        req.setAssigneeId(assigneeId);
         req.setStatus(TeamTask.Status.TODO);
         req.setPriority(TeamTask.Priority.MEDIUM);
         req.setDueAt(LocalDateTime.of(2026, 12, 31, 23, 59, 59));

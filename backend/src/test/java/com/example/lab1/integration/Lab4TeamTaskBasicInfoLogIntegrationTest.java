@@ -269,7 +269,7 @@ class Lab4TeamTaskBasicInfoLogIntegrationTest {
         }
 
         @Test
-        void assigneeOnlyChange_doesNotWriteTaskUpdated() {
+        void assigneeOnlyChange_writesTaskAssigneeChangedNotTaskUpdated() {
             when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
             long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("仅改负责人"));
 
@@ -281,7 +281,16 @@ class Lab4TeamTaskBasicInfoLogIntegrationTest {
             assertThat(teamTaskLogRepository.findAll())
                     .filteredOn(log -> log.getAction() == TaskLogAction.TASK_UPDATED)
                     .isEmpty();
-            assertEquals(1, teamTaskLogRepository.count());
+            assertThat(teamTaskLogRepository.findAll())
+                    .filteredOn(log -> log.getAction() == TaskLogAction.TASK_ASSIGNEE_CHANGED)
+                    .hasSize(1)
+                    .first()
+                    .satisfies(
+                            log ->
+                                    assertEquals(
+                                            "将任务负责人从 未指派 改为 basic_member",
+                                            log.getSummary()));
+            assertEquals(2, teamTaskLogRepository.count());
         }
     }
 

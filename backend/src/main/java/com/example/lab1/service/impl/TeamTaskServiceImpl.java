@@ -140,6 +140,7 @@ public class TeamTaskServiceImpl implements TeamTaskService {
 
         BasicInfoSnapshot beforeBasicInfo = BasicInfoSnapshot.from(task);
         TeamTask.Status oldStatus = task.getStatus();
+        Long oldAssigneeId = task.getAssigneeId();
         task.setTitle(request.getTitle());
         task.setDescription(request.getDescription());
         task.setStatus(request.getStatus());
@@ -148,6 +149,7 @@ public class TeamTaskServiceImpl implements TeamTaskService {
         task.setAssigneeId(request.getAssigneeId());
         teamTaskRepository.save(task);
         recordBasicInfoUpdateLogIfNeeded(teamId, taskId, task, beforeBasicInfo);
+        recordAssigneeChangeLogIfNeeded(teamId, taskId, task, oldAssigneeId);
         recordStatusChangeLogIfNeeded(teamId, taskId, task, oldStatus);
     }
 
@@ -239,6 +241,56 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                 task.getTitle(),
                 buildBasicInfoUpdateSummary(changes),
                 buildBasicInfoUpdateDetailJson(changes));
+    }
+
+    private void recordAssigneeChangeLogIfNeeded(
+            long teamId, long taskId, TeamTask task, Long oldAssigneeId) {
+        Long newAssigneeId = task.getAssigneeId();
+        if (Objects.equals(oldAssigneeId, newAssigneeId)) {
+            return;
+        }
+        String oldAssigneeName = resolveAssigneeDisplayName(oldAssigneeId);
+        String newAssigneeName = resolveAssigneeDisplayName(newAssigneeId);
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                currentUserIdProvider.currentUserId(),
+                taskId,
+                TaskLogAction.TASK_ASSIGNEE_CHANGED,
+                TaskLogTargetType.TEAM_TASK,
+                task.getTitle(),
+                "将任务负责人从 " + oldAssigneeName + " 改为 " + newAssigneeName,
+                buildAssigneeChangeDetailJson(
+                        oldAssigneeId, newAssigneeId, oldAssigneeName, newAssigneeName));
+    }
+
+    private String resolveAssigneeDisplayName(Long assigneeId) {
+        if (assigneeId == null) {
+            return "未指派";
+        }
+        return userRepository
+                .findById(assigneeId)
+                .map(User::getUsername)
+                .orElse("Unknown");
+    }
+
+    private static String buildAssigneeChangeDetailJson(
+            Long oldAssigneeId,
+            Long newAssigneeId,
+            String oldAssigneeName,
+            String newAssigneeName) {
+        return "{\"oldAssigneeId\":"
+                + jsonLongValue(oldAssigneeId)
+                + ",\"newAssigneeId\":"
+                + jsonLongValue(newAssigneeId)
+                + ",\"oldAssigneeName\":"
+                + jsonValue(oldAssigneeName)
+                + ",\"newAssigneeName\":"
+                + jsonValue(newAssigneeName)
+                + "}";
+    }
+
+    private static String jsonLongValue(Long value) {
+        return value == null ? "null" : value.toString();
     }
 
     private static String buildBasicInfoUpdateSummary(List<FieldChange> changes) {

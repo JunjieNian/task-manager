@@ -674,9 +674,12 @@ class TeamTaskServiceImplTest {
         @Test
         void updateTask_onlyAssigneeChange_doesNotRecordTaskUpdated() {
             when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
             long assigneeUserId = 5L;
             when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, assigneeUserId))
                     .thenReturn(Optional.of(new TeamMember()));
+            when(userRepository.findById(assigneeUserId))
+                    .thenReturn(Optional.of(userWithId(assigneeUserId, "team_member")));
 
             TeamTask existing = sampleTask(TASK_ID, "负责人不变更基本信息");
             when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
@@ -698,6 +701,16 @@ class TeamTaskServiceImplTest {
                             any(),
                             any(),
                             any());
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("负责人不变更基本信息"),
+                            eq("将任务负责人从 未指派 改为 team_member"),
+                            eq("{\"oldAssigneeId\":null,\"newAssigneeId\":5,\"oldAssigneeName\":\"未指派\",\"newAssigneeName\":\"team_member\"}"));
         }
 
         @Test
@@ -1081,6 +1094,398 @@ class TeamTaskServiceImplTest {
 
             TeamTaskRequest req = sampleRequest(null);
             req.setTitle("应回滚标题");
+            req.setStatus(TeamTask.Status.TODO);
+
+            assertThrows(
+                    RuntimeException.class,
+                    () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req));
+        }
+    }
+
+    @Nested
+    @DisplayName("Lab4-final — 负责人变更操作日志")
+    class AssigneeChangeOperationLog {
+
+        @Test
+        void updateTask_reassignAssignee_recordsTaskAssigneeChanged() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+            TeamTask existing = sampleTask(TASK_ID, "负责人变更");
+            existing.setAssigneeId(5L);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(userRepository.findById(5L)).thenReturn(Optional.of(userWithId(5L, "member_a")));
+            when(userRepository.findById(10L)).thenReturn(Optional.of(userWithId(10L, "member_b")));
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 10L))
+                    .thenReturn(Optional.of(new TeamMember()));
+
+            TeamTaskRequest req = sampleRequest(10L);
+            req.setTitle("负责人变更");
+            req.setStatus(TeamTask.Status.TODO);
+
+            teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("负责人变更"),
+                            eq("将任务负责人从 member_a 改为 member_b"),
+                            eq("{\"oldAssigneeId\":5,\"newAssigneeId\":10,\"oldAssigneeName\":\"member_a\",\"newAssigneeName\":\"member_b\"}"));
+        }
+
+        @Test
+        void updateTask_unassignAssignee_recordsTaskAssigneeChanged() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+
+            TeamTask existing = sampleTask(TASK_ID, "取消指派");
+            existing.setAssigneeId(5L);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(userRepository.findById(5L)).thenReturn(Optional.of(userWithId(5L, "member_a")));
+
+            TeamTaskRequest req = sampleRequest(null);
+            req.setTitle("取消指派");
+            req.setStatus(TeamTask.Status.TODO);
+
+            teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            eq("取消指派"),
+                            eq("将任务负责人从 member_a 改为 未指派"),
+                            eq("{\"oldAssigneeId\":5,\"newAssigneeId\":null,\"oldAssigneeName\":\"member_a\",\"newAssigneeName\":\"未指派\"}"));
+        }
+
+        @Test
+        void updateTask_sameAssignee_doesNotRecordAssigneeLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            long assigneeUserId = 5L;
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, assigneeUserId))
+                    .thenReturn(Optional.of(new TeamMember()));
+
+            TeamTask existing = sampleTask(TASK_ID, "负责人不变");
+            existing.setAssigneeId(assigneeUserId);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TeamTaskRequest req = sampleRequest(assigneeUserId);
+            req.setTitle("负责人不变");
+            req.setStatus(TeamTask.Status.TODO);
+
+            teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void updateTask_invalidAssignee_throwsAndNoAssigneeLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 99L)).thenReturn(Optional.empty());
+
+            TeamTaskRequest req = sampleRequest(99L);
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req));
+
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void updateTask_assigneeAndTitleChange_recordsBothLogTypes() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 5L))
+                    .thenReturn(Optional.of(new TeamMember()));
+            when(userRepository.findById(5L)).thenReturn(Optional.of(userWithId(5L, "member_a")));
+
+            TeamTask existing = sampleTask(TASK_ID, "旧标题");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TeamTaskRequest req = sampleRequest(5L);
+            req.setTitle("新标题");
+            req.setStatus(TeamTask.Status.TODO);
+
+            teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_UPDATED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Lab4-final — 负责人变更异常与边界")
+    class AssigneeChangeErrorsAndBoundary {
+
+        @Test
+        void updateTask_notAdmin_throwsRequireAdminAndNoAssigneeLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID))
+                    .thenThrow(new BusinessException(ErrorCode.REQUIRE_ADMIN, "需要管理员或拥有者权限"));
+
+            TeamTaskRequest req = sampleRequest(5L);
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req));
+
+            assertEquals(ErrorCode.REQUIRE_ADMIN, ex.getCode());
+            assertEquals("需要管理员或拥有者权限", ex.getMessage());
+            verify(teamTaskRepository, never()).save(any(TeamTask.class));
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void updateTask_taskNotFound_throwsAndNoAssigneeLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 5L))
+                    .thenReturn(Optional.of(new TeamMember()));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+            TeamTaskRequest req = sampleRequest(5L);
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req));
+
+            assertEquals(ErrorCode.TEAM_TASK_NOT_FOUND, ex.getCode());
+            assertEquals("团队任务不存在", ex.getMessage());
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void updateTask_invalidAssignee_throwsWithMessageAndNoAssigneeLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 99L)).thenReturn(Optional.empty());
+
+            TeamTaskRequest req = sampleRequest(99L);
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req));
+
+            assertEquals(ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER, ex.getCode());
+            assertEquals("指派对象不是该团队成员", ex.getMessage());
+            verify(teamTaskRepository, never()).save(any(TeamTask.class));
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void updateTask_blockedByDependency_doesNotRecordAssigneeChanged() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 5L))
+                    .thenReturn(Optional.of(new TeamMember()));
+
+            TeamTask existing = sampleTask(TASK_ID, "依赖阻塞改负责人");
+            existing.setAssigneeId(10L);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            doThrow(new BusinessException(ErrorCode.BLOCKED_BY_DEPENDENCY, "还有 1 个前置任务未完成"))
+                    .when(teamTaskDependencyService)
+                    .requireAllPredecessorsDone(TEAM_ID, TASK_ID);
+
+            TeamTaskRequest req = sampleRequest(5L);
+            req.setStatus(TeamTask.Status.DONE);
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req));
+
+            assertEquals(ErrorCode.BLOCKED_BY_DEPENDENCY, ex.getCode());
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void updateTask_assigneeAndStatusChange_recordsBothLogTypes() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 10L))
+                    .thenReturn(Optional.of(new TeamMember()));
+            when(userRepository.findById(5L)).thenReturn(Optional.of(userWithId(5L, "member_a")));
+            when(userRepository.findById(10L)).thenReturn(Optional.of(userWithId(10L, "member_b")));
+
+            TeamTask existing = sampleTask(TASK_ID, "状态与负责人");
+            existing.setAssigneeId(5L);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TeamTaskRequest req = sampleRequest(10L);
+            req.setTitle("状态与负责人");
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+
+            teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_STATUS_CHANGED),
+                            any(),
+                            eq("状态与负责人"),
+                            eq("将任务状态从 TODO 改为 IN_PROGRESS"),
+                            any());
+        }
+
+        @Test
+        void updateTask_missingUserRecord_showsUnknownInAssigneeLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 10L))
+                    .thenReturn(Optional.of(new TeamMember()));
+            when(userRepository.findById(5L)).thenReturn(Optional.empty());
+            when(userRepository.findById(10L)).thenReturn(Optional.of(userWithId(10L, "member_b")));
+
+            TeamTask existing = sampleTask(TASK_ID, "缺失用户");
+            existing.setAssigneeId(5L);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TeamTaskRequest req = sampleRequest(10L);
+            req.setTitle("缺失用户");
+            req.setStatus(TeamTask.Status.TODO);
+
+            teamTaskService.updateTask(USER_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            eq("缺失用户"),
+                            eq("将任务负责人从 Unknown 改为 member_b"),
+                            eq("{\"oldAssigneeId\":5,\"newAssigneeId\":10,\"oldAssigneeName\":\"Unknown\",\"newAssigneeName\":\"member_b\"}"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Lab4-final — 负责人变更红灯测试")
+    class AssigneeChangeRedLight {
+
+        @Test
+        @org.junit.jupiter.api.Disabled("红灯：负责人变更日志写入失败时 updateTask 应整笔回滚")
+        void updateTask_assigneeLogWriteFails_shouldRollbackTaskChanges() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 5L))
+                    .thenReturn(Optional.of(new TeamMember()));
+            when(userRepository.findById(5L)).thenReturn(Optional.of(userWithId(5L, "member_a")));
+
+            TeamTask existing = sampleTask(TASK_ID, "回滚负责人");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskRepository.save(any(TeamTask.class))).thenAnswer(inv -> inv.getArgument(0));
+            org.mockito.Mockito.doThrow(new RuntimeException("log failed"))
+                    .when(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+
+            TeamTaskRequest req = sampleRequest(5L);
+            req.setTitle("回滚负责人");
             req.setStatus(TeamTask.Status.TODO);
 
             assertThrows(
@@ -1639,5 +2044,13 @@ class TeamTaskServiceImplTest {
         t.setCreatedAt(LocalDateTime.of(2026, 5, 1, 10, 0));
         t.setUpdatedAt(LocalDateTime.of(2026, 5, 2, 10, 0));
         return t;
+    }
+
+    private static User userWithId(long id, String username) {
+        User user = new User();
+        user.setId(id);
+        user.setUsername(username);
+        user.setPasswordHash("hash");
+        return user;
     }
 }
