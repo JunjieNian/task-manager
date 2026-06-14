@@ -335,14 +335,6 @@ class Lab4TeamTaskAssigneeLogIntegrationTest {
             TeamTask persisted = teamTaskRepository.findById(taskId).orElseThrow();
             assertEquals(null, persisted.getAssigneeId());
         }
-
-        @Test
-        @org.junit.jupiter.api.Disabled("红灯：成员离队自动 unassign 应写入 TASK_ASSIGNEE_CHANGED")
-        void memberLeaveAutoUnassign_shouldWriteAssigneeChangedLog() {
-            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
-            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("离队", memberUserId));
-            assertEquals(1, teamTaskLogRepository.count());
-        }
     }
 
     private long createTaskViaHttp(String title, Long assigneeId) throws Exception {

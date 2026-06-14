@@ -471,8 +471,13 @@ class TeamTaskCreateLogIntegrationTest {
             List<TaskLogVO> logs =
                     taskOperationLogService.listTeamTaskLogs(adminUserId, teamId, taskA, 20);
 
-            assertEquals(1, logs.size());
-            assertEquals(TaskLogAction.TASK_CREATED, logs.get(0).getAction());
+            assertEquals(2, logs.size());
+            assertThat(logs)
+                    .extracting(TaskLogVO::getAction)
+                    .containsExactlyInAnyOrder(
+                            TaskLogAction.TASK_CREATED, TaskLogAction.TASK_DEPENDENCY_ADDED);
+            assertThat(logs)
+                    .noneMatch(log -> log.getAction() == TaskLogAction.TASK_STATUS_CHANGED);
         }
 
         @Test

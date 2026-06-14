@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.DependencyImpactVO;
 import com.example.lab1.dto.TeamDependencyVO;
+import com.example.lab1.entity.TaskLogAction;
 import com.example.lab1.entity.Team;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
@@ -16,7 +17,11 @@ import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
+import com.example.lab1.repository.TeamTaskLogRepository;
 import com.example.lab1.repository.TeamTaskRepository;
+import com.example.lab1.repository.UserRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
+import com.example.lab1.service.impl.TaskOperationLogServiceImpl;
 import com.example.lab1.service.impl.TeamPermissionServiceImpl;
 import com.example.lab1.service.impl.TeamTaskDependencyServiceImpl;
 
@@ -33,8 +38,15 @@ import org.springframework.test.context.TestPropertySource;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
 @DataJpaTest
-@Import({TeamTaskDependencyServiceImpl.class, TeamPermissionServiceImpl.class})
+@Import({
+    TeamTaskDependencyServiceImpl.class,
+    TeamPermissionServiceImpl.class,
+    TaskOperationLogServiceImpl.class
+})
 @TestPropertySource(locations = "classpath:application-integrationtest.properties")
 @DisplayName("TeamTaskDependencyService 集成测试（H2）")
 class TeamTaskDependencyServiceImplIntegrationTest {
@@ -50,14 +62,18 @@ class TeamTaskDependencyServiceImplIntegrationTest {
   @Autowired private TeamTaskDependencyRepository dependencyRepository;
   @Autowired private TeamMemberRepository teamMemberRepository;
   @Autowired private TeamRepository teamRepository;
+  @Autowired private TeamTaskLogRepository teamTaskLogRepository;
+  @Autowired private UserRepository userRepository;
 
   @MockBean private ActivityLogService activityLogService;
+  @MockBean private CurrentUserIdProvider currentUserIdProvider;
 
   private long taskA;
   private long taskB;
 
   @BeforeEach
   void seed() {
+    teamTaskLogRepository.deleteAll();
     dependencyRepository.deleteAll();
     teamTaskRepository.deleteAll();
     teamMemberRepository.deleteAll();
@@ -74,6 +90,8 @@ class TeamTaskDependencyServiceImplIntegrationTest {
     saveMember(teamId, ADMIN_ID, TeamRole.ADMIN);
     saveMember(teamId, MEMBER_ID, TeamRole.MEMBER);
 
+    when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+
     taskA = teamTaskRepository.save(newTeamTask(teamId, "集成-A")).getId();
     taskB = teamTaskRepository.save(newTeamTask(teamId, "集成-B")).getId();
   }
@@ -84,11 +102,22 @@ class TeamTaskDependencyServiceImplIntegrationTest {
 
     @Test
     void admin_persistsInTeam() {
+      when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
       long edgeId = service.addDependency(ADMIN_ID, teamId, taskA, taskB);
       assertThat(edgeId).isPositive();
       assertThat(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
               teamId, taskA, taskB))
           .isPresent();
+      assertThat(teamTaskLogRepository.findAll())
+          .filteredOn(log -> log.getAction() == TaskLogAction.TASK_DEPENDENCY_ADDED)
+          .hasSize(1)
+          .first()
+          .satisfies(
+              entity -> {
+                assertThat(entity.getTaskId()).isEqualTo(taskA);
+                assertThat(entity.getSummary()).isEqualTo("添加了前置任务依赖");
+                assertThat(entity.getDetailJson()).contains("\"dependsOnTaskId\":" + taskB);
+              });
     }
 
     @Test
@@ -129,6 +158,9 @@ class TeamTaskDependencyServiceImplIntegrationTest {
               dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
                   teamId, taskA, taskB))
           .isEmpty();
+      assertThat(teamTaskLogRepository.findAll())
+          .filteredOn(log -> log.getAction() == TaskLogAction.TASK_DEPENDENCY_REMOVED)
+          .hasSize(1);
     }
   }
 

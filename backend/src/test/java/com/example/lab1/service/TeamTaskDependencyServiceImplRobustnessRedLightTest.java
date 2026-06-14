@@ -13,6 +13,9 @@ import com.example.lab1.entity.TeamTaskDependency;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
+import com.example.lab1.service.ActivityLogService;
+import com.example.lab1.service.TaskOperationLogService;
 import com.example.lab1.service.impl.TeamTaskDependencyServiceImpl;
 
 import org.junit.jupiter.api.Disabled;
@@ -43,6 +46,8 @@ class TeamTaskDependencyServiceImplRobustnessRedLightTest {
   @Mock private TeamTaskRepository teamTaskRepository;
   @Mock private TeamPermissionService teamPermissionService;
   @Mock private ActivityLogService activityLogService;
+  @Mock private TaskOperationLogService taskOperationLogService;
+  @Mock private CurrentUserIdProvider currentUserIdProvider;
   @InjectMocks private TeamTaskDependencyServiceImpl service;
 
   @Nested
@@ -153,6 +158,8 @@ class TeamTaskDependencyServiceImplRobustnessRedLightTest {
     void removeDependency_missingEdge_throwsNotFound() {
       when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
           .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+      when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+          .thenReturn(Optional.of(teamTask(TASK_B, TEAM_ID)));
       when(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
               TEAM_ID, TASK_A, TASK_B))
           .thenReturn(Optional.empty());

@@ -10,11 +10,14 @@ import static org.mockito.Mockito.when;
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.DependencyImpactVO;
 import com.example.lab1.dto.TeamDependencyVO;
+import com.example.lab1.entity.TaskLogAction;
+import com.example.lab1.entity.TaskLogTargetType;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.entity.TeamTaskDependency;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.impl.TeamTaskDependencyServiceImpl;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -26,6 +29,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -47,6 +57,8 @@ class TeamTaskDependencyServiceImplTest {
     @Mock private TeamTaskRepository teamTaskRepository;
     @Mock private TeamPermissionService teamPermissionService;
     @Mock private ActivityLogService activityLogService;
+    @Mock private TaskOperationLogService taskOperationLogService;
+    @Mock private CurrentUserIdProvider currentUserIdProvider;
     @InjectMocks private TeamTaskDependencyServiceImpl service;
 
     @Nested
@@ -55,6 +67,7 @@ class TeamTaskDependencyServiceImplTest {
 
         @Test
         void admin_success_persistsWithTeamId() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
             when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
                     .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
             when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
@@ -72,6 +85,16 @@ class TeamTaskDependencyServiceImplTest {
 
             assertEquals(50L, id);
             verify(teamPermissionService).requireAdmin(TEAM_ID, ADMIN_ID);
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(ADMIN_ID),
+                            eq(TASK_A),
+                            eq(TaskLogAction.TASK_DEPENDENCY_ADDED),
+                            eq(TaskLogTargetType.TASK_DEPENDENCY),
+                            eq("t"),
+                            eq("添加了前置任务依赖"),
+                            eq("{\"dependsOnTaskId\":20,\"dependsOnTitle\":\"t\"}"));
             ArgumentCaptor<TeamTaskDependency> captor =
                     ArgumentCaptor.forClass(TeamTaskDependency.class);
             verify(dependencyRepository).save(captor.capture());
@@ -190,8 +213,11 @@ class TeamTaskDependencyServiceImplTest {
 
         @Test
         void admin_deletesEdge() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
             when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
                     .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_B, TEAM_ID)));
             TeamTaskDependency dep = edge(TEAM_ID, TASK_A, TASK_B);
             when(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
                             TEAM_ID, TASK_A, TASK_B))
@@ -289,6 +315,91 @@ class TeamTaskDependencyServiceImplTest {
                                     BusinessException.class,
                                     () -> service.listDependencies(MEMBER_ID, TEAM_ID, TASK_A))
                             .getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Lab4-final — 依赖变更操作日志")
+    class DependencyOperationLog {
+
+        @Test
+        void removeDependency_recordsTaskDependencyRemoved() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_B, TEAM_ID)));
+            when(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
+                            TEAM_ID, TASK_A, TASK_B))
+                    .thenReturn(Optional.of(edge(TEAM_ID, TASK_A, TASK_B)));
+
+            service.removeDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(ADMIN_ID),
+                            eq(TASK_A),
+                            eq(TaskLogAction.TASK_DEPENDENCY_REMOVED),
+                            eq(TaskLogTargetType.TASK_DEPENDENCY),
+                            eq("t"),
+                            eq("移除了前置任务依赖"),
+                            eq("{\"dependsOnTaskId\":20,\"dependsOnTitle\":\"t\"}"));
+            verify(dependencyRepository).delete(any(TeamTaskDependency.class));
+        }
+
+        @Test
+        void addDependency_cycleRejected_doesNotRecordLog() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_B, TEAM_ID)));
+            when(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
+                            TEAM_ID, TASK_A, TASK_B))
+                    .thenReturn(Optional.empty());
+            when(dependencyRepository.findByTeamId(TEAM_ID))
+                    .thenReturn(List.of(edge(TEAM_ID, TASK_B, TASK_A)));
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> service.addDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B));
+
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_DEPENDENCY_ADDED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void removeDependency_notFound_doesNotRecordLog() {
+            when(teamTaskRepository.findByIdAndTeamId(TASK_A, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_A, TEAM_ID)));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_B, TEAM_ID))
+                    .thenReturn(Optional.of(teamTask(TASK_B, TEAM_ID)));
+            when(dependencyRepository.findByTeamIdAndTaskIdAndDependsOnTaskId(
+                            TEAM_ID, TASK_A, TASK_B))
+                    .thenReturn(Optional.empty());
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> service.removeDependency(ADMIN_ID, TEAM_ID, TASK_A, TASK_B));
+
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_DEPENDENCY_REMOVED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
         }
     }
 

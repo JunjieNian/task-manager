@@ -1318,6 +1318,9 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs           [Team member]
 | Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 标题 / 描述 / 优先级 / 截止时间任一变化 | `TASK_UPDATED` | `更新了任务{字段}` | `{"changes":[{"field":"...","oldValue":"...","newValue":"..."}]}` |
 | Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 负责人实际变更 | `TASK_ASSIGNEE_CHANGED` | `将任务负责人从 {oldName} 改为 {newName}` | `{"oldAssigneeId":...,"newAssigneeId":...,"oldAssigneeName":"...","newAssigneeName":"..."}` |
 | 删除团队任务 | `DELETE /api/teams/{teamId}/tasks/{taskId}` | 任务删除前同事务写入 | `TASK_DELETED` | `删除了任务` | `null` |
+| 添加团队任务依赖 | `POST /api/teams/{teamId}/tasks/{taskId}/dependencies` | 依赖落库成功后 | `TASK_DEPENDENCY_ADDED` | `添加了前置任务依赖` | `{"dependsOnTaskId":...,"dependsOnTitle":"..."}` |
+| 删除团队任务依赖 | `DELETE /api/teams/{teamId}/tasks/{taskId}/dependencies/{dependsOnTaskId}` | 依赖删除前 | `TASK_DEPENDENCY_REMOVED` | `移除了前置任务依赖` | 同上 |
+| 成员离开 / 被移除 | `POST .../leave` / `DELETE .../members/{userId}` | 任务 unassign 时（每个受影响任务一条） | `TASK_UNASSIGNED_BY_MEMBER_LEAVE` | `因成员离开取消任务指派` / `因成员被移除取消任务指派` | `{"formerAssigneeId":...,"formerAssigneeName":"...","trigger":"MEMBER_LEFT"|"MEMBER_REMOVED"}` |
 
 **final 增量（基本信息）**：仅当 `title`、`description`、`priority`、`dueAt` 发生变化时写入 `TASK_UPDATED`；**不含** `status`、`assigneeId` 变更。
 
@@ -1330,7 +1333,7 @@ v1 **尚未**写入 `team_task_logs` 的操作（留待 final 后续增量）：
 - ~~仅修改标题 / 描述 / 优先级 / 截止时间（状态不变）~~ → **已实现**（`TASK_UPDATED`）
 - ~~修改负责人（`assigneeId`）~~ → **已实现**（`TASK_ASSIGNEE_CHANGED`）
 - ~~删除团队任务~~ → **已实现**（`TASK_DELETED`）
-- 依赖增删、成员离队导致 unassign
+- ~~依赖增删、成员离队导致 unassign~~ → **已实现**（`TASK_DEPENDENCY_*`、`TASK_UNASSIGNED_BY_MEMBER_LEAVE`）
 
 边界约定（v1 当前行为）：
 
@@ -1352,3 +1355,5 @@ v1 **尚未**写入 `team_task_logs` 的操作（留待 final 后续增量）：
 | `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 状态变更时追加 `TASK_STATUS_CHANGED` |
 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态变更时追加 `TASK_STATUS_CHANGED`；标题 / 描述 / 优先级 / 截止时间变更时追加 `TASK_UPDATED`；负责人变更时追加 `TASK_ASSIGNEE_CHANGED` |
 | `DELETE /api/teams/{teamId}/tasks/{taskId}` | 删除前追加 1 条 `TASK_DELETED` 到 `team_task_logs`（Lab3 依赖清理活动仍写 `team_activities`） |
+| `POST/DELETE .../tasks/{taskId}/dependencies` | 追加 `TASK_DEPENDENCY_ADDED` / `TASK_DEPENDENCY_REMOVED` |
+| `POST .../leave`、`DELETE .../members/{userId}` | 每个被 unassign 的任务追加 `TASK_UNASSIGNED_BY_MEMBER_LEAVE` |
