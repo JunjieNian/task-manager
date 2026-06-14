@@ -424,7 +424,7 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 2. **最终版待补齐**：
    - ✅ 修改基本信息日志（`TASK_UPDATED`，`PUT` 改标题 / 描述 / 优先级 / 截止时间）
    - ✅ 修改负责人日志（`TASK_ASSIGNEE_CHANGED`，Admin `PUT` 改 `assigneeId`）
-   - 删除任务日志（写入 `team_task_logs`，与 Lab3 `team_activities` 分工待组长确认）
+   - ✅ 删除任务日志（`TASK_DELETED`，Admin/Owner `DELETE`；与 Lab3 `team_activities` 分工：依赖清理摘要仍写活动流）
    - 依赖变更 / 成员离队导致 unassign 日志（可选）
    - 上述场景的接口与集成测试
 
@@ -432,10 +432,10 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 
 | 项目 | 说明 |
 |---|---|
-| 写日志入口 | `TeamTaskServiceImpl.createTask` / `patchStatus` / `updateTask`（含 `TASK_UPDATED`、`TASK_ASSIGNEE_CHANGED`） |
+| 写日志入口 | `TeamTaskServiceImpl.createTask` / `patchStatus` / `updateTask` / `deleteTask`（含 `TASK_UPDATED`、`TASK_ASSIGNEE_CHANGED`、`TASK_DELETED`） |
 | 读日志入口 | `TeamTaskLogController.list` → `TaskOperationLogServiceImpl.listTeamTaskLogs` |
 | 操作人 | `CurrentUserIdProvider.currentUserId()`，不信任请求体 |
-| 事务 | `createTask`、`patchStatus`、`updateTask` 均 `@Transactional`，任务与日志同事务 |
+| 事务 | `createTask`、`patchStatus`、`updateTask`、`deleteTask` 均 `@Transactional`，任务与日志同事务 |
 | 查询权限 | 先 `requireMembership(teamId, userId)`，再 `findByIdAndTeamId(taskId, teamId)` |
 | 越权 | 非成员 → `60301` / HTTP 403；跨团队 taskId → `60402` / HTTP 404 |
 | 分页 | `limit` 默认 20，最大 100；`limit <= 0` 按 20 处理 |
@@ -446,7 +446,7 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 |---|---|
 | Service 单元 | `TaskOperationLogServiceImplTest`（`ListTeamTaskLogs`）、`TeamTaskServiceImplTest`（Lab4 嵌套类） |
 | Controller Web | `TeamTaskLogControllerWebTest` |
-| Service 集成 | `TeamTaskCreateLogIntegrationTest`、`TeamTaskLogQueryIntegrationTest`、`Lab4TeamTaskBasicInfoLogIntegrationTest`、`Lab4TeamTaskAssigneeLogIntegrationTest` |
+| Service 集成 | `TeamTaskCreateLogIntegrationTest`、`TeamTaskLogQueryIntegrationTest`、`Lab4TeamTaskBasicInfoLogIntegrationTest`、`Lab4TeamTaskAssigneeLogIntegrationTest`、`Lab4TeamTaskDeleteLogIntegrationTest` |
 | Controller 集成 | `TeamTaskLogControllerIntegrationTest` |
 | v1 端到端 | `Lab4TeamTaskLogV1IntegrationTest`、`Lab4TeamTaskLogV1UnauthorizedAccessTest` |
 | 冒烟 | `Lab4TeamTaskLogV1SmokeTest`（`@Tag("smoke")`） |

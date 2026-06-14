@@ -592,8 +592,9 @@ Service 层（防御性双保险）：删除任务前显式调用
 | `TASK_STATUS_CHANGED` | `PATCH .../status` 或 `PUT .../tasks/{id}` 且状态实际变化 | `summary` 含前后状态文本；`detail_json` 为 `{"oldStatus":"...","newStatus":"..."}` |
 | `TASK_UPDATED` | `PUT .../tasks/{id}` 且标题 / 描述 / 优先级 / 截止时间任一变化 | `summary` 如「更新了任务标题」；`detail_json` 为 `{"changes":[...]}` |
 | `TASK_ASSIGNEE_CHANGED` | `PUT .../tasks/{id}` 且负责人实际变化 | `summary` 如「将任务负责人从 A 改为 B」；`detail_json` 含 `oldAssigneeId` / `newAssigneeId` 及名称快照 |
+| `TASK_DELETED` | `DELETE .../tasks/{id}` 成功 | `summary = "删除了任务"`；`task_title_snapshot = 删除前标题`；`detail_json = null` |
 
 - `actor_id` / `actor_name_snapshot`：来自服务端当前登录用户（`CurrentUserIdProvider`）；
 - 状态未变化、负责人未变化、业务校验失败（如依赖阻塞改 DONE）时不写入；
-- v1 不向本表写入删除、依赖变更、成员离队 unassign 等动作（枚举已预留，final 后续接入）。
-- **final（进行中）**：`TASK_UPDATED`、`TASK_ASSIGNEE_CHANGED` 已在 Admin `PUT` 更新时写入。
+- v1 不向本表写入依赖变更、成员离队 unassign 等动作（枚举已预留，final 后续接入）。
+- **final（进行中）**：`TASK_UPDATED`、`TASK_ASSIGNEE_CHANGED`、`TASK_DELETED` 已在对应写操作中写入。

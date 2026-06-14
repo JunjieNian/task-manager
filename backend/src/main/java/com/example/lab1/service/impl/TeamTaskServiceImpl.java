@@ -177,6 +177,7 @@ public class TeamTaskServiceImpl implements TeamTaskService {
     }
 
     @Override
+    @Transactional
     public void deleteTask(long userId, long teamId, long taskId) {
         teamPermissionService.requireAdmin(teamId, userId);
         TeamTask task =
@@ -188,7 +189,20 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                                                 ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
         DependencyImpactVO impact = teamTaskDependencyService.removeAllRelations(teamId, taskId);
         recordDependencyCleanupOnTaskDelete(userId, teamId, taskId, impact);
+        recordTeamTaskDeleteLog(teamId, taskId, task.getTitle());
         teamTaskRepository.delete(task);
+    }
+
+    private void recordTeamTaskDeleteLog(long teamId, long taskId, String taskTitle) {
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                currentUserIdProvider.currentUserId(),
+                taskId,
+                TaskLogAction.TASK_DELETED,
+                TaskLogTargetType.TEAM_TASK,
+                taskTitle,
+                "删除了任务",
+                null);
     }
 
     private void recordDependencyCleanupOnTaskDelete(

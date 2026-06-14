@@ -218,7 +218,11 @@ cd backend && mvn test
 | TC-12 异常与边界 | `TeamTaskServiceImplTest.AssigneeChangeErrorsAndBoundary`；`TeamTaskCreateLogIntegrationTest.AssigneeChangeLogBoundary` |
 | TC-12 红灯（可选） | `TeamTaskServiceImplTest.AssigneeChangeRedLight`；`TeamTaskServiceImplRobustnessRedLightTest.AssigneeChangeOperationLog`（`@Disabled`） |
 
-**仍待 final 后续增量**：删除 / 依赖 / 离队 unassign 等 `TaskLogAction` 枚举项
+**仍待 final 后续增量**：依赖 / 离队 unassign 等 `TaskLogAction` 枚举项
+
+| 手工场景 | 自动化覆盖 |
+|---|---|
+| 删除团队任务写日志 | `Lab4TeamTaskDeleteLogIntegrationTest`；`TeamTaskServiceImplTest.DeleteTaskOperationLog` |
 
 ---
 

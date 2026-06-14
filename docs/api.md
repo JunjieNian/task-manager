@@ -1317,16 +1317,19 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs           [Team member]
 | Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态实际变更后 | `TASK_STATUS_CHANGED` | 同上 | 同上 |
 | Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 标题 / 描述 / 优先级 / 截止时间任一变化 | `TASK_UPDATED` | `更新了任务{字段}` | `{"changes":[{"field":"...","oldValue":"...","newValue":"..."}]}` |
 | Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 负责人实际变更 | `TASK_ASSIGNEE_CHANGED` | `将任务负责人从 {oldName} 改为 {newName}` | `{"oldAssigneeId":...,"newAssigneeId":...,"oldAssigneeName":"...","newAssigneeName":"..."}` |
+| 删除团队任务 | `DELETE /api/teams/{teamId}/tasks/{taskId}` | 任务删除前同事务写入 | `TASK_DELETED` | `删除了任务` | `null` |
 
 **final 增量（基本信息）**：仅当 `title`、`description`、`priority`、`dueAt` 发生变化时写入 `TASK_UPDATED`；**不含** `status`、`assigneeId` 变更。
 
 **final 增量（负责人）**：仅当 `assigneeId` 实际变化时写入 `TASK_ASSIGNEE_CHANGED`；`null` 显示为「未指派」。
 
+**final 增量（删除）**：Admin/Owner `DELETE` 成功时写入 `TASK_DELETED`；日志在 `team_task_logs` 保留（无任务级联删除）。Lab3 依赖清理摘要仍写入 `team_activities`（仅 `totalRemoved > 0` 时）。
+
 v1 **尚未**写入 `team_task_logs` 的操作（留待 final 后续增量）：
 
 - ~~仅修改标题 / 描述 / 优先级 / 截止时间（状态不变）~~ → **已实现**（`TASK_UPDATED`）
 - ~~修改负责人（`assigneeId`）~~ → **已实现**（`TASK_ASSIGNEE_CHANGED`）
-- 删除团队任务（删除仍走 Lab3 `ActivityLogService` → `team_activities`）
+- ~~删除团队任务~~ → **已实现**（`TASK_DELETED`）
 - 依赖增删、成员离队导致 unassign
 
 边界约定（v1 当前行为）：
@@ -1338,6 +1341,7 @@ v1 **尚未**写入 `team_task_logs` 的操作（留待 final 后续增量）：
 - 同一 PUT 同时改基本信息与状态：分别写入 `TASK_UPDATED` 与 `TASK_STATUS_CHANGED`（两条日志）；
 - 同一 PUT 同时改负责人与基本信息：分别写入 `TASK_ASSIGNEE_CHANGED` 与 `TASK_UPDATED`（两条日志）；
 - 因前置依赖未完成导致 PATCH/PUT 改 DONE 失败：不写状态变更日志；
+- 删除成功后：任务行从 `team_tasks` 移除，但 `team_task_logs` 中历史记录保留；`GET .../logs` 因任务不存在返回 `60402`；
 - 任务已存在但尚无日志记录（历史数据）：查询返回空数组 `[]`，HTTP 200。
 
 #### 受团队任务写日志影响的旧接口（行为增量，路径不变）
@@ -1347,3 +1351,4 @@ v1 **尚未**写入 `team_task_logs` 的操作（留待 final 后续增量）：
 | `POST /api/teams/{teamId}/tasks` | 成功后追加 1 条 `TASK_CREATED` 到 `team_task_logs` |
 | `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 状态变更时追加 `TASK_STATUS_CHANGED` |
 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态变更时追加 `TASK_STATUS_CHANGED`；标题 / 描述 / 优先级 / 截止时间变更时追加 `TASK_UPDATED`；负责人变更时追加 `TASK_ASSIGNEE_CHANGED` |
+| `DELETE /api/teams/{teamId}/tasks/{taskId}` | 删除前追加 1 条 `TASK_DELETED` 到 `team_task_logs`（Lab3 依赖清理活动仍写 `team_activities`） |

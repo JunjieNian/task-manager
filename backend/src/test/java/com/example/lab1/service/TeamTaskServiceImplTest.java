@@ -1959,6 +1959,7 @@ class TeamTaskServiceImplTest {
         @Test
         void removesRelationsBeforeDelete() {
             when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
             TeamTask existing = sampleTask(TASK_ID, "待删");
             when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
             when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
@@ -1966,7 +1967,7 @@ class TeamTaskServiceImplTest {
 
             teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
 
-            InOrder order = inOrder(teamTaskDependencyService, activityLogService, teamTaskRepository);
+            InOrder order = inOrder(teamTaskDependencyService, activityLogService, taskOperationLogService, teamTaskRepository);
             order.verify(teamTaskDependencyService).removeAllRelations(TEAM_ID, TASK_ID);
             order.verify(activityLogService)
                     .record(
@@ -1976,12 +1977,23 @@ class TeamTaskServiceImplTest {
                             eq("TEAM_TASK"),
                             eq(TASK_ID),
                             org.mockito.ArgumentMatchers.contains("\"totalRemoved\":2"));
+            order.verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_DELETED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("待删"),
+                            eq("删除了任务"),
+                            eq(null));
             order.verify(teamTaskRepository).delete(existing);
         }
 
         @Test
-        void noRelations_skipsActivityLog() {
+        void noRelations_skipsActivityLogButRecordsTaskDeletedLog() {
             when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
             TeamTask existing = sampleTask(TASK_ID, "无依赖");
             when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
             when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
@@ -1991,6 +2003,16 @@ class TeamTaskServiceImplTest {
 
             verify(activityLogService, never())
                     .record(anyLong(), anyLong(), any(), any(), any(), any());
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_DELETED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("无依赖"),
+                            eq("删除了任务"),
+                            eq(null));
             verify(teamTaskRepository).delete(existing);
         }
 
@@ -2004,7 +2026,130 @@ class TeamTaskServiceImplTest {
                     () -> teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID));
 
             verify(teamTaskDependencyService, never()).removeAllRelations(anyLong(), anyLong());
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_DELETED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
             verify(teamTaskRepository, never()).delete(any(TeamTask.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Lab4-final — 删除任务操作日志")
+    class DeleteTaskOperationLog {
+
+        @Test
+        void deleteTask_recordsTaskDeletedBeforeDelete() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+            TeamTask existing = sampleTask(TASK_ID, "删除日志");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                    .thenReturn(new DependencyImpactVO(0, 0));
+
+            teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID);
+
+            InOrder order = inOrder(taskOperationLogService, teamTaskRepository);
+            order.verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(USER_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_DELETED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("删除日志"),
+                            eq("删除了任务"),
+                            eq(null));
+            order.verify(teamTaskRepository).delete(existing);
+        }
+    }
+
+    @Nested
+    @DisplayName("Lab4-final — 删除任务异常与边界")
+    class DeleteTaskErrorsAndBoundary {
+
+        @Test
+        void deleteTask_notAdmin_throwsAndNoDeleteLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID))
+                    .thenThrow(new BusinessException(ErrorCode.REQUIRE_ADMIN, "需要管理员或拥有者权限"));
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID));
+
+            assertEquals(ErrorCode.REQUIRE_ADMIN, ex.getCode());
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_DELETED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void deleteTask_notFound_throwsAndNoDeleteLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.empty());
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID));
+
+            assertEquals(ErrorCode.TEAM_TASK_NOT_FOUND, ex.getCode());
+            assertEquals("团队任务不存在", ex.getMessage());
+            verify(taskOperationLogService, never())
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_DELETED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Lab4-final — 删除任务红灯测试")
+    class DeleteTaskRedLight {
+
+        @Test
+        @org.junit.jupiter.api.Disabled("红灯：删除日志写入失败时 deleteTask 应整笔回滚")
+        void deleteTask_logWriteFails_shouldRollbackDelete() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, USER_ID)).thenReturn(adminMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(USER_ID);
+            TeamTask existing = sampleTask(TASK_ID, "回滚删除");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(existing));
+            when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                    .thenReturn(new DependencyImpactVO(0, 0));
+            org.mockito.Mockito.doThrow(new RuntimeException("log failed"))
+                    .when(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_DELETED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+
+            assertThrows(
+                    RuntimeException.class,
+                    () -> teamTaskService.deleteTask(USER_ID, TEAM_ID, TASK_ID));
         }
     }
 

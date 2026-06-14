@@ -5,14 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TeamTaskRequest;
-import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.entity.TaskLogAction;
 import com.example.lab1.entity.TaskLogTargetType;
@@ -476,11 +474,13 @@ class TeamTaskServiceImplRobustnessRedLightTest {
     }
 
     @Test
-    void deleteTask_withImpact_recordsActivityLog() {
+    void deleteTask_withImpact_recordsActivityAndOperationLogs() {
         when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+        when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
         TeamTask task = new TeamTask();
         task.setId(TASK_ID);
         task.setTeamId(TEAM_ID);
+        task.setTitle("依赖删除");
         when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
         when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
                 .thenReturn(new com.example.lab1.dto.DependencyImpactVO(2, 1));
@@ -496,5 +496,49 @@ class TeamTaskServiceImplRobustnessRedLightTest {
                         eq("TEAM_TASK"),
                         eq(TASK_ID),
                         eq("{\"removedAsSuccessor\":2,\"removedAsPredecessor\":1,\"totalRemoved\":3}"));
+        verify(taskOperationLogService)
+                .recordTeamTaskAction(
+                        eq(TEAM_ID),
+                        eq(ADMIN_ID),
+                        eq(TASK_ID),
+                        eq(TaskLogAction.TASK_DELETED),
+                        eq(TaskLogTargetType.TEAM_TASK),
+                        eq("依赖删除"),
+                        eq("删除了任务"),
+                        eq(null));
+    }
+
+    @Nested
+    @DisplayName("Lab4-final — 删除任务操作日志")
+    class DeleteTaskOperationLog {
+
+        @Test
+        @Disabled("红灯：删除日志写入失败时 deleteTask 应整笔回滚")
+        void deleteTask_logWriteFails_shouldRollbackDelete() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+            TeamTask task = new TeamTask();
+            task.setId(TASK_ID);
+            task.setTeamId(TEAM_ID);
+            task.setTitle("回滚");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                    .thenReturn(new com.example.lab1.dto.DependencyImpactVO(0, 0));
+            org.mockito.Mockito.doThrow(new RuntimeException("log failed"))
+                    .when(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_DELETED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+
+            assertThrows(
+                    RuntimeException.class,
+                    () -> teamTaskService.deleteTask(ADMIN_ID, TEAM_ID, TASK_ID));
+        }
     }
 }

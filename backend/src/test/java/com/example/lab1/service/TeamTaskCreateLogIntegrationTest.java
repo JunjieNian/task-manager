@@ -326,6 +326,45 @@ class TeamTaskCreateLogIntegrationTest {
     }
 
     @Nested
+    @DisplayName("删除任务日志 — 边界与异常")
+    class DeleteTaskLogBoundary {
+
+        @Test
+        void deleteTask_appendsTaskDeletedLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("删除集成"));
+
+            teamTaskService.deleteTask(adminUserId, teamId, taskId);
+
+            assertThat(teamTaskLogRepository.findAll())
+                    .filteredOn(log -> log.getAction() == TaskLogAction.TASK_DELETED)
+                    .hasSize(1)
+                    .first()
+                    .satisfies(
+                            entity -> {
+                                assertEquals("删除了任务", entity.getSummary());
+                                assertEquals("删除集成", entity.getTaskTitleSnapshot());
+                                assertEquals(adminUserId, entity.getActorId());
+                            });
+            assertEquals(2, teamTaskLogRepository.count());
+        }
+
+        @Test
+        void deleteTask_memberForbidden_logCountUnchanged() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("成员删"));
+
+            BusinessException ex =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> teamTaskService.deleteTask(memberUserId, teamId, taskId));
+
+            assertEquals(ErrorCode.REQUIRE_ADMIN, ex.getCode());
+            assertEquals(1, teamTaskLogRepository.count());
+        }
+    }
+
+    @Nested
     @DisplayName("基本信息变更日志 — 边界")
     class BasicInfoUpdateLogBoundary {
 
