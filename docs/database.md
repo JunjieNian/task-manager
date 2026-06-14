@@ -590,7 +590,9 @@ Service 层（防御性双保险）：删除任务前显式调用
 |---|---|---|
 | `TASK_CREATED` | `POST` 创建团队任务成功 | `summary = "创建了任务"`，`task_title_snapshot = 任务标题`，`detail_json = null` |
 | `TASK_STATUS_CHANGED` | `PATCH .../status` 或 `PUT .../tasks/{id}` 且状态实际变化 | `summary` 含前后状态文本；`detail_json` 为 `{"oldStatus":"...","newStatus":"..."}` |
+| `TASK_UPDATED` | `PUT .../tasks/{id}` 且标题 / 描述 / 优先级 / 截止时间任一变化 | `summary` 如「更新了任务标题」；`detail_json` 为 `{"changes":[...]}` |
 
 - `actor_id` / `actor_name_snapshot`：来自服务端当前登录用户（`CurrentUserIdProvider`）；
 - 状态未变化、业务校验失败（如依赖阻塞改 DONE）时不写入；
-- v1 不向本表写入负责人变更、删除、依赖变更等动作（枚举已预留，最终版再接入）。
+- v1 不向本表写入负责人变更、删除、依赖变更等动作（枚举已预留，final 后续接入）。
+- **final（进行中）**：`TASK_UPDATED` 已在 `PUT` 更新基本信息时写入。

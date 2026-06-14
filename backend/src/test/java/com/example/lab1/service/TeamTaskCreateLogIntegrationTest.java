@@ -196,6 +196,87 @@ class TeamTaskCreateLogIntegrationTest {
             assertEquals(
                     "{\"oldStatus\":\"TODO\",\"newStatus\":\"IN_PROGRESS\"}", logs.get(0).getDetailJson());
         }
+
+        @Test
+        void updateTask_byAdmin_appendsBasicInfoLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("基本信息任务"));
+
+            TeamTaskRequest req = sampleRequest("基本信息任务");
+            req.setTitle("更新后的标题");
+            req.setDescription("新描述");
+            req.setPriority(TeamTask.Priority.HIGH);
+            req.setStatus(TeamTask.Status.TODO);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, req);
+
+            List<TaskLogVO> logs =
+                    taskOperationLogService.listTeamTaskLogs(memberUserId, teamId, taskId, 20);
+
+            assertEquals(2, logs.size());
+            assertEquals(TaskLogAction.TASK_UPDATED, logs.get(0).getAction());
+            assertEquals("更新了任务标题、描述、优先级", logs.get(0).getSummary());
+            assertEquals("更新后的标题", logs.get(0).getTaskTitleSnapshot());
+            assertThat(logs.get(0).getDetailJson()).contains("\"field\":\"title\"");
+            assertEquals(TaskLogAction.TASK_CREATED, logs.get(1).getAction());
+        }
+    }
+
+    @Nested
+    @DisplayName("基本信息变更日志 — 边界")
+    class BasicInfoUpdateLogBoundary {
+
+        @Test
+        void updateTask_onlyDueAtChange_appendsSingleTaskUpdatedLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("截止边界"));
+
+            TeamTaskRequest req = sampleRequest("截止边界");
+            req.setDueAt(LocalDateTime.of(2027, 3, 1, 8, 0));
+            req.setStatus(TeamTask.Status.TODO);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, req);
+
+            List<TaskLogVO> logs =
+                    taskOperationLogService.listTeamTaskLogs(memberUserId, teamId, taskId, 20);
+
+            assertEquals(2, logs.size());
+            assertEquals(TaskLogAction.TASK_UPDATED, logs.get(0).getAction());
+            assertEquals("更新了任务截止时间", logs.get(0).getSummary());
+        }
+
+        @Test
+        void updateTask_sameBasicInfo_doesNotAppendTaskUpdatedLog() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("无变化"));
+
+            TeamTaskRequest req = sampleRequest("无变化");
+            req.setStatus(TeamTask.Status.TODO);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, req);
+
+            List<TaskLogVO> logs =
+                    taskOperationLogService.listTeamTaskLogs(adminUserId, teamId, taskId, 20);
+
+            assertEquals(1, logs.size());
+            assertEquals(TaskLogAction.TASK_CREATED, logs.get(0).getAction());
+        }
+
+        @Test
+        void updateTask_titleAndStatusChange_appendsBothLogTypes() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(adminUserId);
+            long taskId = teamTaskService.createTask(adminUserId, teamId, sampleRequest("双日志"));
+
+            TeamTaskRequest req = sampleRequest("双日志新标题");
+            req.setStatus(TeamTask.Status.IN_PROGRESS);
+            teamTaskService.updateTask(adminUserId, teamId, taskId, req);
+
+            List<TaskLogVO> logs =
+                    taskOperationLogService.listTeamTaskLogs(adminUserId, teamId, taskId, 20);
+
+            assertEquals(3, logs.size());
+            assertEquals(TaskLogAction.TASK_STATUS_CHANGED, logs.get(0).getAction());
+            assertEquals(TaskLogAction.TASK_UPDATED, logs.get(1).getAction());
+            assertEquals(TaskLogAction.TASK_CREATED, logs.get(2).getAction());
+        }
     }
 
     @Nested

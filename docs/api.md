@@ -1314,11 +1314,14 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs           [Team member]
 |---|---|---|---|---|---|
 | 创建团队任务 | `POST /api/teams/{teamId}/tasks` | 任务落库成功后同事务写入 | `TASK_CREATED` | `创建了任务` | `null` |
 | 负责人 PATCH 状态 | `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 状态实际变更后 | `TASK_STATUS_CHANGED` | `将任务状态从 {old} 改为 {new}` | `{"oldStatus":"...","newStatus":"..."}` |
-| Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 仅当 `status` 发生变化时 | `TASK_STATUS_CHANGED` | 同上 | 同上 |
+| Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态实际变更后 | `TASK_STATUS_CHANGED` | 同上 | 同上 |
+| Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 标题 / 描述 / 优先级 / 截止时间任一变化 | `TASK_UPDATED` | `更新了任务{字段}` | `{"changes":[{"field":"...","oldValue":"...","newValue":"..."}]}` |
 
-v1 **尚未**写入 `team_task_logs` 的操作（留待最终版）：
+**final 增量（基本信息）**：仅当 `title`、`description`、`priority`、`dueAt` 发生变化时写入 `TASK_UPDATED`；**不含** `status`、`assigneeId` 变更（负责人变更留待单独日志类型）。
 
-- 仅修改标题 / 描述 / 优先级 / 截止时间（状态不变）
+v1 **尚未**写入 `team_task_logs` 的操作（留待 final 后续增量）：
+
+- ~~仅修改标题 / 描述 / 优先级 / 截止时间（状态不变）~~ → **已实现**（`TASK_UPDATED`）
 - 修改负责人（`assigneeId`）
 - 删除团队任务（删除仍走 Lab3 `ActivityLogService` → `team_activities`）
 - 依赖增删、成员离队导致 unassign
@@ -1326,6 +1329,9 @@ v1 **尚未**写入 `team_task_logs` 的操作（留待最终版）：
 边界约定（v1 当前行为）：
 
 - 新旧状态相同：不追加 `TASK_STATUS_CHANGED` 日志；
+- 基本信息字段均未变化：不追加 `TASK_UPDATED` 日志；
+- 仅修改负责人：不写 `TASK_UPDATED`（待 `TASK_ASSIGNEE_CHANGED`）；
+- 同一 PUT 同时改基本信息与状态：分别写入 `TASK_UPDATED` 与 `TASK_STATUS_CHANGED`（两条日志）；
 - 因前置依赖未完成导致 PATCH/PUT 改 DONE 失败：不写状态变更日志；
 - 任务已存在但尚无日志记录（历史数据）：查询返回空数组 `[]`，HTTP 200。
 
@@ -1335,4 +1341,4 @@ v1 **尚未**写入 `team_task_logs` 的操作（留待最终版）：
 |---|---|
 | `POST /api/teams/{teamId}/tasks` | 成功后追加 1 条 `TASK_CREATED` 到 `team_task_logs` |
 | `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 状态变更时追加 `TASK_STATUS_CHANGED` |
-| `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态变更时追加 `TASK_STATUS_CHANGED`（非状态字段变更不写日志） |
+| `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态变更时追加 `TASK_STATUS_CHANGED`；标题 / 描述 / 优先级 / 截止时间变更时追加 `TASK_UPDATED` |

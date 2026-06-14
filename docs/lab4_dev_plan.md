@@ -422,7 +422,7 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
    - ✅ 修改团队任务状态写日志（`TASK_STATUS_CHANGED`，`patchStatus` / `updateTask`，仅状态变化时写入）
    - ✅ `GET /api/teams/{teamId}/tasks/{taskId}/logs`（成员可读，`requireMembership` + 任务归属校验）
 2. **最终版待补齐**：
-   - 修改基本信息日志
+   - ✅ 修改基本信息日志（`TASK_UPDATED`，`PUT` 改标题 / 描述 / 优先级 / 截止时间）
    - 修改负责人日志
    - 删除任务日志（写入 `team_task_logs`，与 Lab3 `team_activities` 分工待组长确认）
    - 依赖变更 / 成员离队导致 unassign 日志（可选）
@@ -432,7 +432,7 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 
 | 项目 | 说明 |
 |---|---|
-| 写日志入口 | `TeamTaskServiceImpl.createTask` / `patchStatus` / `updateTask` |
+| 写日志入口 | `TeamTaskServiceImpl.createTask` / `patchStatus` / `updateTask`（含 `TASK_UPDATED`） |
 | 读日志入口 | `TeamTaskLogController.list` → `TaskOperationLogServiceImpl.listTeamTaskLogs` |
 | 操作人 | `CurrentUserIdProvider.currentUserId()`，不信任请求体 |
 | 事务 | `createTask`、`patchStatus`、`updateTask` 均 `@Transactional`，任务与日志同事务 |
