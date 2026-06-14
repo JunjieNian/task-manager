@@ -71,12 +71,12 @@ Lab4 的重点不再是继续堆叠复杂业务功能，而是把前 3 次实验
 
 若时间允许，再补 2 类加分型日志：
 
-5. **新增 / 删除任务依赖**
-6. **删除任务**
+5. **新增 / 删除任务依赖** — ✅ 团队任务侧已实现（`TeamTaskDependencyServiceImpl`）
+6. **删除任务** — ✅ 团队任务侧已实现（`TASK_DELETED`）
 
 > 说明：  
-> - “成员离开 / 被移除导致任务归属变化”是很好的加分日志，但牵涉 `TeamLifecycleServiceImpl`，建议排在完成前 4 类之后。  
-> - “团队解散后任务状态或访问方式变化”不是本次优先实现项，避免为追求完整性引入不必要风险。
+> - 「成员离开 / 被移除导致任务 unassign」—— ✅ 团队任务侧已实现（`TeamLifecycleServiceImpl` → `TASK_UNASSIGNED_BY_MEMBER_LEAVE`）。  
+> - 个人任务侧的 final 增量（基本信息 / 删除 / 依赖日志）由成员 B 负责，与团队侧并行推进。
 
 ---
 
@@ -421,7 +421,7 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
    - ✅ 创建团队任务写日志（`TASK_CREATED`，与创建同事务）
    - ✅ 修改团队任务状态写日志（`TASK_STATUS_CHANGED`，`patchStatus` / `updateTask`，仅状态变化时写入）
    - ✅ `GET /api/teams/{teamId}/tasks/{taskId}/logs`（成员可读，`requireMembership` + 任务归属校验）
-2. **最终版待补齐**：
+2. **最终版（已完成，`feature/backend-team-task-log`）**：
    - ✅ 修改基本信息日志（`TASK_UPDATED`，`PUT` 改标题 / 描述 / 优先级 / 截止时间）
    - ✅ 修改负责人日志（`TASK_ASSIGNEE_CHANGED`，Admin `PUT` 改 `assigneeId`）
    - ✅ 删除任务日志（`TASK_DELETED`，Admin/Owner `DELETE`；与 Lab3 `team_activities` 分工：依赖清理摘要仍写活动流）
@@ -446,6 +446,19 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs
 ```bash
 cd backend && mvn -Dtest=Lab4TeamTaskLogFinal*,TeamTaskLogController*,TeamLifecycleServiceImplTest,TeamTaskDependencyServiceImplTest test
 ```
+
+#### 8.4.3 成员 C 收口状态（2026-06-14）
+
+| 项目 | 状态 |
+|---|---|
+| 功能范围 | §8.4 v1 + final 全部 action 已接入 |
+| 写日志入口 | `TeamTaskServiceImpl`、`TeamTaskDependencyServiceImpl`、`TeamLifecycleServiceImpl` |
+| 自动化测试 | 单元 / 集成 / Controller / 越权 / 红灯（`@Disabled`）已覆盖，见 §8.4.2 |
+| 后端回归 | 全量 `mvn test` 通过（518 用例，26 个红灯跳过） |
+| 远端静态检查 | 华为云 CodeCheck 已通过 |
+| 分支状态 | `feature/backend-team-task-log` 开发阶段结束，待合并 `develop` / 联调 |
+
+**文档同步（final）**：`docs/api.md` §Lab4 团队写入/查询、`docs/database.md` §15.2、`docs/lab4_test_cases.md` §8、`README.md` / `backend/README.md` Lab4 说明。
 
 #### 8.4.1 v1 实现摘要（与代码一致）
 
@@ -472,12 +485,7 @@ cd backend && mvn -Dtest=Lab4TeamTaskLogFinal*,TeamTaskLogController*,TeamLifecy
 
 运行冒烟：`mvn -Dtest=Lab4TeamTaskLogV1SmokeTest test`
 
-**文档同步**：v1 完成后已更新 `docs/api.md` §Lab4（团队写入/查询/error）、`docs/database.md` §15.2、`docs/lab4_test_cases.md` §8。
-
-如做高级日志，再改：
-
-- `service/impl/TeamTaskDependencyServiceImpl.java`
-- `service/impl/TeamLifecycleServiceImpl.java`
+**文档同步**：v1 完成后已更新 `docs/api.md` §Lab4（团队写入/查询/error）、`docs/database.md` §15.2、`docs/lab4_test_cases.md` §8；final 完成后见 §8.4.3。
 
 ### 8.5 成员 D：`feature/frontend-task-log`
 
@@ -529,7 +537,7 @@ cd backend && mvn -Dtest=Lab4TeamTaskLogFinal*,TeamTaskLogController*,TeamLifecy
 |---|---|---|---|
 | `feature/lab4-init` / `feature/lab4-integration` | 组长 | `schema.sql`、日志实体/仓储/VO/Service/Controller 骨架、`taskLog` 前端骨架、`docs/lab4_dev_plan.md`、`docs/lab4_test_cases.md`、`docs/lab4_ai_notes.md`、`docs/api.md`、`docs/database.md` | 只做初始化、契约锁定与最终收口 |
 | `feature/backend-personal-task-log` | 成员 B | `TaskServiceImpl.java`、`PersonalTaskDependencyServiceImpl.java`、`TaskOperationLogServiceImpl.java`（个人任务接入段）、`PersonalTaskLogControllerWebTest.java`、`TaskOperationLogServiceImplTest.java` | 负责个人任务日志落点 |
-| `feature/backend-team-task-log` | 成员 C | `TeamTaskServiceImpl.java`、`TaskOperationLogServiceImpl.java`（团队段）、`TeamTaskLogController.java`、§8.4.1 所列测试类 | v1 已完成；最终版再动 Dependency / Lifecycle |
+| `feature/backend-team-task-log` | 成员 C | `TeamTaskServiceImpl.java`、`TeamTaskDependencyServiceImpl.java`、`TeamLifecycleServiceImpl.java`（unassign 段）、`TaskOperationLogServiceImpl.java`（团队段）、`TeamTaskLogController.java`、§8.4.2 所列测试类 | **v1 + final 已完成**（2026-06-14 收口，华为云静态检查通过） |
 | `feature/frontend-task-log` | 成员 D | `frontend/src/api/taskLog.js`、`frontend/src/stores/taskLog.js`、`frontend/src/components/TaskLogList.vue`、`TaskDetailView.vue`、`TeamSpaceView.vue` | 负责日志展示与前端交互 |
 | `feature/lab4-quality` | 成员 E | `docs/lab4_test_cases.md`、`docs/lab4_ai_notes.md`、相关测试补充文件、README 测试说明素材 | 负责测试材料、截图和质量收口配合 |
 
@@ -636,10 +644,10 @@ cd backend && mvn -Dtest=Lab4TeamTaskLogFinal*,TeamTaskLogController*,TeamLifecy
 | TC-08 | Lab3 回归 | 验证团队解散后团队相关接口失效 | Owner 拥有一个团队 | Owner 解散团队，再访问团队详情 / 任务接口 | 返回团队不存在或无效访问错误 |
 | TC-09 | Lab4 日志 | 验证创建个人任务会生成日志 | 用户已登录 | 创建一个个人任务，再查询 `/api/tasks/{taskId}/logs` | 返回至少 1 条创建日志，操作人为当前登录用户 |
 | TC-10 | Lab4 日志 | 验证修改个人任务状态会生成日志 | 存在一个个人任务 | 将状态从 TODO 改为 DONE，再查日志 | 新增 1 条状态变更日志，含前后状态摘要 |
-| TC-11 | Lab4 日志 | 验证创建团队任务会生成日志 | Admin 已登录 | 创建团队任务，再 `GET .../logs` | 返回 `TASK_CREATED`，团队成员可读 | v1 后端已实现（`feature/backend-team-task-log`） |
-| TC-12 | Lab4 日志 | 验证修改团队任务负责人会生成日志 | 存在团队任务且可选新负责人 | 将负责人从 A 改为 B，再查日志 | 新增负责人变更日志，说明原负责人和新负责人 |
+| TC-11 | Lab4 日志 | 验证创建团队任务会生成日志 | Admin 已登录 | 创建团队任务，再 `GET .../logs` | 返回 `TASK_CREATED`，团队成员可读 | 后端已实现 |
+| TC-12 | Lab4 日志 | 验证修改团队任务负责人会生成日志 | 存在团队任务且可选新负责人 | 将负责人从 A 改为 B，再查日志 | 新增负责人变更日志，说明原负责人和新负责人 | final 已实现 |
 | TC-13 | 权限异常 | 验证非拥有者不能查看个人任务日志 | 用户 A 的任务已存在，用户 B 已登录 | 用户 B 调用 `/api/tasks/{taskId}/logs` | 返回无权限或资源不存在错误 |
-| TC-14 | 权限异常 | 验证非团队成员不能查看团队任务日志 | 存在团队任务，用户非该团队成员 | 调用 `/api/teams/{teamId}/tasks/{taskId}/logs` | HTTP 403，`60301`，`data` 为 null | v1 后端已实现 |
+| TC-14 | 权限异常 | 验证非团队成员不能查看团队任务日志 | 存在团队任务，用户非该团队成员 | 调用 `/api/teams/{teamId}/tasks/{taskId}/logs` | HTTP 403，`60301`，`data` 为 null | 后端已实现 |
 
 ### 10.4 截图与证据优先级
 
@@ -780,3 +788,5 @@ cd backend && mvn -Dtest=Lab4TeamTaskLogFinal*,TeamTaskLogController*,TeamLifecy
 - 日志权限控制正确；
 - 前后端交付链条完整；
 - 测试与 AI 协作记录能够支撑答辩与验收。
+
+**成员 C（团队任务操作日志）**：截至 2026-06-14，后端 v1 + final 功能与自动化测试均已落地，`feature/backend-team-task-log` 开发阶段结束；后续由组长合并分支并组织与前端（成员 D）联调验收。

@@ -535,7 +535,7 @@ Service 层（防御性双保险）：删除任务前显式调用
 ## 15. Lab4：任务操作日志表
 
 > 设计依据：`docs/lab4_dev_plan.md` §5 / §6。  
-> 表结构在 `feature/lab4-init` 锁定；**团队任务写日志**已在 `feature/backend-team-task-log` v1 接入。
+> 表结构在 `feature/lab4-init` 锁定；**团队任务写日志**已在 `feature/backend-team-task-log` **v1 + final 全部接入**（2026-06-14 收口）。
 
 ### 15.1 `personal_task_logs`
 
@@ -584,7 +584,7 @@ Service 层（防御性双保险）：删除任务前显式调用
 - 查询维度按 `team_id + task_id` 组合过滤；
 - 为保留删除后的历史记录，本表不对 `team_tasks.id` 建级联删除外键。
 
-**v1 写入规则**（`TeamTaskServiceImpl` → `TaskOperationLogServiceImpl.recordTeamTaskAction`）：
+**写入规则**（`TeamTaskServiceImpl` / `TeamTaskDependencyServiceImpl` / `TeamLifecycleServiceImpl` → `TaskOperationLogServiceImpl.recordTeamTaskAction`）：
 
 | `action` | 触发条件 | 主要字段 |
 |---|---|---|

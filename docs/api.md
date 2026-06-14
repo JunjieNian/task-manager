@@ -1223,7 +1223,7 @@ GET /api/teams/{teamId}/activities  [Member]    query: limit (≤200, 默认 50)
 ## Lab4 接口增量
 
 > 设计依据：`docs/lab4_dev_plan.md` §6。  
-> **团队任务操作日志 v1**（`feature/backend-team-task-log`）已实现：创建写日志、状态变更写日志、查询接口。个人任务日志由 `feature/backend-personal-task-log` 负责。
+> **团队任务操作日志**（`feature/backend-team-task-log`）**v1 + final 已全部实现**：创建 / 状态 / 基本信息 / 负责人 / 删除 / 依赖 / 离队 unassign 写日志，及成员可读查询接口。个人任务日志由 `feature/backend-personal-task-log` 负责。
 
 ### 任务操作日志 — 查询
 
@@ -1306,9 +1306,9 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs           [Team member]
 - 团队任务日志：调用方必须是该 `teamId` 的团队成员（`TeamPermissionService.requireMembership`）；查询前校验团队存在，再校验 `team_tasks` 中 `(taskId, teamId)` 匹配；
 - 无权限访问不能只依赖前端隐藏按钮，后端必须返回合理错误。
 
-### 团队任务操作日志 — 写入（v1 已实现）
+### 团队任务操作日志 — 写入（final 已全部实现）
 
-写入在 **`TeamTaskServiceImpl` 业务事务内**完成，调用 `TaskOperationLogService.recordTeamTaskAction`；`TeamTaskLogController` **仅负责查询**。操作人取自 `CurrentUserIdProvider.currentUserId()`，不信任前端传入的用户 ID。
+写入在 **`TeamTaskServiceImpl` / `TeamTaskDependencyServiceImpl` / `TeamLifecycleServiceImpl` 业务事务内**完成，调用 `TaskOperationLogService.recordTeamTaskAction`；`TeamTaskLogController` **仅负责查询**。操作人取自 `CurrentUserIdProvider.currentUserId()`，不信任前端传入的用户 ID。
 
 | 业务操作 | HTTP 入口 | 写入时机 | `action` | `summary` | `detail_json` |
 |---|---|---|---|---|---|
@@ -1328,14 +1328,15 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs           [Team member]
 
 **final 增量（删除）**：Admin/Owner `DELETE` 成功时写入 `TASK_DELETED`；日志在 `team_task_logs` 保留（无任务级联删除）。Lab3 依赖清理摘要仍写入 `team_activities`（仅 `totalRemoved > 0` 时）。
 
-v1 **尚未**写入 `team_task_logs` 的操作（留待 final 后续增量）：
+**团队任务写日志 action 一览**（均已实现）：
 
-- ~~仅修改标题 / 描述 / 优先级 / 截止时间（状态不变）~~ → **已实现**（`TASK_UPDATED`）
-- ~~修改负责人（`assigneeId`）~~ → **已实现**（`TASK_ASSIGNEE_CHANGED`）
-- ~~删除团队任务~~ → **已实现**（`TASK_DELETED`）
-- ~~依赖增删、成员离队导致 unassign~~ → **已实现**（`TASK_DEPENDENCY_*`、`TASK_UNASSIGNED_BY_MEMBER_LEAVE`）
+| `action` | 写入入口 |
+|---|---|
+| `TASK_CREATED` / `TASK_STATUS_CHANGED` / `TASK_UPDATED` / `TASK_ASSIGNEE_CHANGED` / `TASK_DELETED` | `TeamTaskServiceImpl` |
+| `TASK_DEPENDENCY_ADDED` / `TASK_DEPENDENCY_REMOVED` | `TeamTaskDependencyServiceImpl` |
+| `TASK_UNASSIGNED_BY_MEMBER_LEAVE` | `TeamLifecycleServiceImpl`（成员离开 / Owner 移除成员时 unassign） |
 
-边界约定（v1 当前行为）：
+边界约定（当前行为）：
 
 - 新旧状态相同：不追加 `TASK_STATUS_CHANGED` 日志；
 - 基本信息字段均未变化：不追加 `TASK_UPDATED` 日志；
@@ -1349,7 +1350,7 @@ v1 **尚未**写入 `team_task_logs` 的操作（留待 final 后续增量）：
 
 #### 受团队任务写日志影响的旧接口（行为增量，路径不变）
 
-| 路径 | Lab4 v1 增量 |
+| 路径 | Lab4 行为增量 |
 |---|---|
 | `POST /api/teams/{teamId}/tasks` | 成功后追加 1 条 `TASK_CREATED` 到 `team_task_logs` |
 | `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 状态变更时追加 `TASK_STATUS_CHANGED` |

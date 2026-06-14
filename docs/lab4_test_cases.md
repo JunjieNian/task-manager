@@ -80,10 +80,10 @@
 | TC-08 | Lab3 回归 | 验证团队解散后团队相关接口失效 | Owner 拥有一个团队 | Owner 解散团队，再访问团队详情或任务接口 | 返回团队不存在或无效访问错误 | 建议截图解散后错误响应 |
 | TC-09 | Lab4 日志 | 验证创建个人任务会生成日志 | 用户已登录 | 创建个人任务，再请求 `/api/tasks/{taskId}/logs` | 返回至少 1 条创建日志，操作人为当前登录用户 | **必截图** |
 | TC-10 | Lab4 日志 | 验证修改个人任务状态会生成日志 | 已存在个人任务 | 将状态从 TODO 改为 DONE，再请求日志接口 | 新增 1 条状态变更日志，含前后状态摘要 | **必截图** |
-| TC-11 | Lab4 日志 | 验证创建团队任务会生成日志 | Admin 已登录，团队成员可读 | 创建团队任务，再 `GET /api/teams/{teamId}/tasks/{taskId}/logs` | 返回至少 1 条 `TASK_CREATED`，`summary` 为「创建了任务」，操作人为创建者 | **建议截图**（v1 后端已实现，见 §8.1） |
-| TC-12 | Lab4 日志 | 验证修改团队任务负责人会生成日志 | 已存在团队任务且存在新负责人 | 将负责人从 A 改为 B，再请求日志接口 | 新增负责人变更日志，说明原负责人和新负责人 | **建议截图** |
+| TC-11 | Lab4 日志 | 验证创建团队任务会生成日志 | Admin 已登录，团队成员可读 | 创建团队任务，再 `GET /api/teams/{teamId}/tasks/{taskId}/logs` | 返回至少 1 条 `TASK_CREATED`，`summary` 为「创建了任务」，操作人为创建者 | **建议截图**（后端已实现，见 §8.1） |
+| TC-12 | Lab4 日志 | 验证修改团队任务负责人会生成日志 | 已存在团队任务且存在新负责人 | 将负责人从 A 改为 B，再请求日志接口 | 新增负责人变更日志，说明原负责人和新负责人 | **建议截图**（final 已实现，见 §8.4） |
 | TC-13 | 权限异常 | 验证非拥有者不能查看个人任务日志 | 用户 A 的任务已存在，用户 B 已登录 | 用户 B 在控制台调用 `/api/tasks/{taskId}/logs` | 返回无权限或资源不存在错误 | **建议截图** |
-| TC-14 | 权限异常 | 验证非团队成员不能查看团队任务日志 | 已存在团队任务，且用户不属于该团队 | 在控制台调用 `/api/teams/{teamId}/tasks/{taskId}/logs` | HTTP 403，`code=60301`，`data` 为 null，不泄露日志 | **必截图**（v1 后端已实现，见 §8.1） |
+| TC-14 | 权限异常 | 验证非团队成员不能查看团队任务日志 | 已存在团队任务，且用户不属于该团队 | 在控制台调用 `/api/teams/{teamId}/tasks/{taskId}/logs` | HTTP 403，`code=60301`，`data` 为 null，不泄露日志 | **必截图**（后端已实现，见 §8.1 / §8.5） |
 
 ---
 
@@ -172,9 +172,9 @@
 
 ---
 
-## 8. 自动化测试映射（`feature/backend-team-task-log` v1）
+## 8. 自动化测试映射（`feature/backend-team-task-log`）
 
-> 以下由成员 C 在 v1 分支落地，与 `docs/lab4_dev_plan.md` §8.4.1 一致。手工验收仍由组长执行；自动化用于 MR / CI 回归。
+> 以下由成员 C 在 `feature/backend-team-task-log` 落地（v1 + final），与 `docs/lab4_dev_plan.md` §8.4 一致。手工验收仍由组长执行；自动化用于 MR / CI / 华为云静态检查回归。
 
 ### 8.1 与验收用例对应关系
 
@@ -191,11 +191,12 @@
 |---|---|---|
 | Service 单元 | `TaskOperationLogServiceImplTest`、`TeamTaskServiceImplTest` | Mock 仓储与权限，断言写/读逻辑 |
 | 接口（Web） | `TeamTaskLogControllerWebTest` | Mock Service，验证 HTTP 状态码与 JSON |
-| Service 集成 | `TeamTaskCreateLogIntegrationTest`、`TeamTaskLogQueryIntegrationTest`、`Lab4TeamTaskAssigneeLogIntegrationTest`、`Lab4TeamTaskBasicInfoLogIntegrationTest` | H2 + 真实 Service |
-| Controller 集成 | `TeamTaskLogControllerIntegrationTest` | H2 + MockMvc GET 全链路 |
+| Service 集成 | `TeamTaskCreateLogIntegrationTest`、`TeamTaskLogQueryIntegrationTest`、`Lab4TeamTaskBasicInfoLogIntegrationTest`、`Lab4TeamTaskAssigneeLogIntegrationTest`、`Lab4TeamTaskDeleteLogIntegrationTest`、`Lab4TeamTaskDependencyAndLeaveLogIntegrationTest`、`Lab4TeamTaskLogFinalIntegrationTest` | H2 + 真实 Service |
+| Controller 集成 | `TeamTaskLogControllerIntegrationTest`（含 `FinalLogTypesViaHttp`） | H2 + MockMvc GET 全链路 |
 | v1 端到端 | `Lab4TeamTaskLogV1IntegrationTest` | POST 创建 → PATCH 状态 → GET 查询 |
-| 越权 | `Lab4TeamTaskLogV1UnauthorizedAccessTest` | 非成员 / 跨团队 taskId / 不存在团队 |
-| 冒烟 | `Lab4TeamTaskLogV1SmokeTest` | 单测串联三项 v1 能力 + 越权拒绝 |
+| final 端到端 | `Lab4TeamTaskLogFinalIntegrationTest` | 全 action 串联 + 删后查询 + 离队 unassign |
+| 越权 | `Lab4TeamTaskLogV1UnauthorizedAccessTest`、`Lab4TeamTaskLogFinalUnauthorizedAccessTest` | 读 / 写路径拒绝 |
+| 冒烟 | `Lab4TeamTaskLogV1SmokeTest` | 单测串联 v1 能力 + 越权拒绝 |
 
 ### 8.3 运行命令
 
@@ -203,8 +204,11 @@
 # 成员 C v1 冒烟（快速验收）
 cd backend && mvn -Dtest=Lab4TeamTaskLogV1SmokeTest test
 
-# 成员 C 相关测试全集
-cd backend && mvn -Dtest=Lab4TeamTaskLogV1*,TeamTaskLog*,TeamTaskCreateLog* test
+# 成员 C final 相关子集
+cd backend && mvn -Dtest=Lab4TeamTaskLogFinal*,TeamTaskLogController*,TeamLifecycleServiceImplTest,TeamTaskDependencyServiceImplTest test
+
+# 成员 C 相关测试全集（v1 + final）
+cd backend && mvn -Dtest=Lab4TeamTaskLog*,TeamTaskLog*,TeamTaskCreateLog*,TeamLifecycleServiceImplTest,TeamTaskDependencyServiceImplTest test
 
 # 全量回归
 cd backend && mvn test
@@ -238,6 +242,16 @@ cd backend && mvn test
 | `TASK_DEPENDENCY_*` | `DependencyOperationLog` | `Lab4TeamTaskDependencyAndLeaveLogIntegrationTest` | `Lab4TeamTaskLogFinalIntegrationTest` | `FinalLogActionSerialization` | member 加依赖拒绝 | `TeamTaskDependencyServiceImplTest.RedLight` |
 | `TASK_UNASSIGNED_BY_MEMBER_LEAVE` | `TeamLifecycleServiceImplTest` | `Lab4TeamTaskLogFinalIntegrationTest` / TC-07 | — | `FinalLogActionSerialization` | — | `leaveTeam_logWriteFails` |
 | 全 action 串联 | — | `Lab4TeamTaskLogFinalIntegrationTest.AllLogTypes` | — | — | `outsiderCannotReadLogs` | 依赖 / Lifecycle 红灯 |
+
+### 8.6 成员 C 收口状态（2026-06-14）
+
+| 项目 | 结论 |
+|---|---|
+| 功能 | §8.4 v1 + final 全部 action 已实现 |
+| 自动化 | 单元 / 集成 / 接口 / 越权 / 红灯（`@Disabled`）已覆盖 |
+| 回归 | 全量 `mvn test`：518 通过，0 失败 |
+| 远端检查 | 华为云 CodeCheck 静态检查通过 |
+| 分支 | `feature/backend-team-task-log` 开发阶段结束，待合并联调 |
 
 ---
 
