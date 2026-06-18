@@ -21,11 +21,9 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 任务业务实现：分页索引从 0（Spring Data）与 api 从 1 的换算在此完成。
- */
 @Service
 public class TaskServiceImpl implements TaskService {
 
@@ -84,7 +82,6 @@ public class TaskServiceImpl implements TaskService {
         applyRequest(task, request);
         taskRepository.save(task);
 
-        // 记录创建任务操作日志
         taskOperationLogService.recordPersonalTaskAction(
                 userId,
                 currentUserIdProvider.currentUserId(),
@@ -110,13 +107,16 @@ public class TaskServiceImpl implements TaskService {
             personalTaskDependencyService.requireAllPredecessorsDone(taskId);
         }
 
-        // 保存旧状态，用于判断状态是否发生变更
+        // 保存修改前的值，用于比较
         Task.Status oldStatus = task.getStatus();
+        String oldTitle = task.getTitle();
+        String oldDescription = task.getDescription();
+        Task.Priority oldPriority = task.getPriority();
+        java.time.LocalDateTime oldDueAt = task.getDueAt();
 
-        // 应用修改（此时 task 对象的字段会被覆盖）
         applyRequest(task, request);
 
-        // 如果状态发生了变化，记录状态变更日志
+        // 状态变更日志
         if (oldStatus != task.getStatus()) {
             taskOperationLogService.recordPersonalTaskAction(
                     userId,
@@ -129,6 +129,37 @@ public class TaskServiceImpl implements TaskService {
                     "{\"oldStatus\":\"" + oldStatus + "\",\"newStatus\":\"" + task.getStatus() + "\"}"
             );
         }
+
+        // 基本信息变更日志（标题、描述、优先级、截止时间）
+        List<String> changedFields = new ArrayList<>();
+        if (!oldTitle.equals(task.getTitle())) {
+            changedFields.add("标题");
+        }
+        if (!nullableEquals(oldDescription, task.getDescription())) {
+            changedFields.add("描述");
+        }
+        if (oldPriority != task.getPriority()) {
+            changedFields.add("优先级");
+        }
+        if (!nullableEquals(oldDueAt, task.getDueAt())) {
+            changedFields.add("截止时间");
+        }
+
+        if (!changedFields.isEmpty()) {
+            String summary = "修改了任务" + String.join("、", changedFields);
+            String detail = buildInfoChangeDetail(oldTitle, oldDescription, oldPriority, oldDueAt,
+                    task.getTitle(), task.getDescription(), task.getPriority(), task.getDueAt());
+            taskOperationLogService.recordPersonalTaskAction(
+                    userId,
+                    currentUserIdProvider.currentUserId(),
+                    task.getId(),
+                    TaskLogAction.TASK_UPDATED,
+                    TaskLogTargetType.PERSONAL_TASK,
+                    task.getTitle(),
+                    summary,
+                    detail
+            );
+        }
     }
 
     @Override
@@ -138,6 +169,19 @@ public class TaskServiceImpl implements TaskService {
                 taskRepository
                         .findByIdAndUserId(taskId, userId)
                         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "任务不存在"));
+
+        // 在删除前记录日志，保留必要快照
+        taskOperationLogService.recordPersonalTaskAction(
+                userId,
+                currentUserIdProvider.currentUserId(),
+                task.getId(),
+                TaskLogAction.TASK_DELETED,
+                TaskLogTargetType.PERSONAL_TASK,
+                task.getTitle(),
+                "删除了任务",
+                null
+        );
+
         personalTaskDependencyService.removeAllRelations(taskId);
         taskRepository.delete(task);
     }
@@ -157,5 +201,48 @@ public class TaskServiceImpl implements TaskService {
         task.setStatus(request.getStatus());
         task.setPriority(request.getPriority());
         task.setDueAt(request.getDueAt());
+    }
+
+    private static boolean nullableEquals(Object a, Object b) {
+        if (a == null && b == null) return true;
+        if (a == null || b == null) return false;
+        return a.equals(b);
+    }
+
+    private static String buildInfoChangeDetail(
+            String oldTitle, String oldDesc, Task.Priority oldPriority, java.time.LocalDateTime oldDueAt,
+            String newTitle, String newDesc, Task.Priority newPriority, java.time.LocalDateTime newDueAt) {
+        StringBuilder json = new StringBuilder("{");
+        appendChange(json, "title", oldTitle, newTitle);
+        appendChange(json, "description", oldDesc, newDesc);
+        appendChange(json, "priority", oldPriority == null ? null : oldPriority.name(),
+                newPriority == null ? null : newPriority.name());
+        appendChange(json, "dueAt", oldDueAt == null ? null : oldDueAt.toString(),
+                newDueAt == null ? null : newDueAt.toString());
+        // 移除最后一个逗号
+        if (json.charAt(json.length() - 1) == ',') {
+            json.deleteCharAt(json.length() - 1);
+        }
+        json.append("}");
+        return json.toString();
+    }
+
+    private static void appendChange(StringBuilder json, String field, String oldVal, String newVal) {
+        if (!nullableEquals(oldVal, newVal)) {
+            json.append("\"").append(field).append("\":{\"old\":\"")
+                    .append(escapeJson(oldVal))
+                    .append("\",\"new\":\"")
+                    .append(escapeJson(newVal))
+                    .append("\"},");
+        }
+    }
+
+    private static String escapeJson(String s) {
+        if (s == null) return "null";
+        return s.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
     }
 }
