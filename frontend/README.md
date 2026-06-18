@@ -10,6 +10,7 @@
 - 我的团队页、团队空间页、成员管理、团队任务管理
 - 个人 / 团队任务依赖面板（前置 / 后继、添加 / 删除、阻塞提示）
 - 团队活动日志、Owner 转让所有权等 Lab3 交互
+- **任务操作日志（Lab4）**：个人 / 团队任务详情与团队空间抽屉中的操作记录展示（`TaskLogList.vue`）
 
 并与后端 `/api/auth/*`、`/api/tasks/*`、`/api/teams/*`、`/api/my-tasks` 等接口联调。
 
@@ -46,6 +47,7 @@ cd frontend
 npm install
 npm run dev      # 默认 http://127.0.0.1:5173
 npm run build    # 输出到 dist/
+npm test         # 冒烟：执行 production build（当前无独立单元测试框架）
 ```
 
 ## 5. 代理
@@ -77,5 +79,5 @@ npm run build    # 输出到 dist/
 
 ## 9. 其他
 
-- 可定期执行 `npm audit`，必要时 `npm audit fix`。
+- 可定期执行 `npm audit`，必要时 `npm audit fix`（生产依赖 axios 等可通过升级修复；`esbuild` 相关告警来自 Vite 开发依赖，需升级 Vite 8 才能完全消除，对本地 Lab 运行影响有限）。
 - Element Plus 当前为全量引入，打包体积较大；可按需改为按需引入。

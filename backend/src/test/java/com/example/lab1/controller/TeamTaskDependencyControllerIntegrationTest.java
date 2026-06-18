@@ -19,6 +19,8 @@ import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.ActivityLogService;
+import com.example.lab1.repository.TeamTaskLogRepository;
+import com.example.lab1.service.impl.TaskOperationLogServiceImpl;
 import com.example.lab1.service.impl.TeamPermissionServiceImpl;
 import com.example.lab1.service.impl.TeamTaskDependencyServiceImpl;
 
@@ -41,7 +43,11 @@ import java.time.LocalDateTime;
  * Controller + Service + 真实 {@link TeamPermissionServiceImpl}：H2 落库 + standalone MockMvc。
  */
 @DataJpaTest
-@Import({TeamTaskDependencyServiceImpl.class, TeamPermissionServiceImpl.class})
+@Import({
+    TeamTaskDependencyServiceImpl.class,
+    TeamPermissionServiceImpl.class,
+    TaskOperationLogServiceImpl.class
+})
 @TestPropertySource(locations = "classpath:application-integrationtest.properties")
 @DisplayName("TeamTaskDependencyController 集成测试（H2 + MockMvc）")
 class TeamTaskDependencyControllerIntegrationTest {
@@ -77,6 +83,8 @@ class TeamTaskDependencyControllerIntegrationTest {
 
         saveMember(teamId, ADMIN_ID, TeamRole.ADMIN);
         saveMember(teamId, MEMBER_ID, TeamRole.MEMBER);
+
+        when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
 
         TeamTaskDependencyController controller =
                 new TeamTaskDependencyController(service, currentUserIdProvider);

@@ -23,6 +23,7 @@ import com.example.lab1.service.impl.TeamTaskServiceImpl;
 
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -145,6 +146,7 @@ class TeamTaskServiceImplIntegrationTest {
 
         @Test
         void admin_clearsEdgesThenRemovesTask() {
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
             long taskC = teamTaskRepository.save(newTeamTask("集成-C", null)).getId();
             dependencyService.addDependency(ADMIN_ID, teamId, taskA, taskB);
             dependencyService.addDependency(ADMIN_ID, teamId, taskC, taskA);
@@ -165,6 +167,16 @@ class TeamTaskServiceImplIntegrationTest {
                             eq(taskA),
                             eq(
                                     "{\"removedAsSuccessor\":1,\"removedAsPredecessor\":1,\"totalRemoved\":2}"));
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(teamId),
+                            eq(ADMIN_ID),
+                            eq(taskA),
+                            eq(com.example.lab1.entity.TaskLogAction.TASK_DELETED),
+                            eq(com.example.lab1.entity.TaskLogTargetType.TEAM_TASK),
+                            org.mockito.ArgumentMatchers.anyString(),
+                            eq("删除了任务"),
+                            eq(null));
         }
     }
 

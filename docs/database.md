@@ -535,7 +535,7 @@ Service 层（防御性双保险）：删除任务前显式调用
 ## 15. Lab4：任务操作日志表
 
 > 设计依据：`docs/lab4_dev_plan.md` §5 / §6。  
-> 表结构在 `feature/lab4-init` 锁定；**团队任务写日志**已在 `feature/backend-team-task-log` v1 接入。
+> 表结构在 `feature/lab4-init` 锁定；**团队任务写日志**已在 `feature/backend-team-task-log` **v1 + final 全部接入**（2026-06-14 收口）。
 
 ### 15.1 `personal_task_logs`
 
@@ -584,13 +584,17 @@ Service 层（防御性双保险）：删除任务前显式调用
 - 查询维度按 `team_id + task_id` 组合过滤；
 - 为保留删除后的历史记录，本表不对 `team_tasks.id` 建级联删除外键。
 
-**v1 写入规则**（`TeamTaskServiceImpl` → `TaskOperationLogServiceImpl.recordTeamTaskAction`）：
+**写入规则**（`TeamTaskServiceImpl` / `TeamTaskDependencyServiceImpl` / `TeamLifecycleServiceImpl` → `TaskOperationLogServiceImpl.recordTeamTaskAction`）：
 
 | `action` | 触发条件 | 主要字段 |
 |---|---|---|
 | `TASK_CREATED` | `POST` 创建团队任务成功 | `summary = "创建了任务"`，`task_title_snapshot = 任务标题`，`detail_json = null` |
 | `TASK_STATUS_CHANGED` | `PATCH .../status` 或 `PUT .../tasks/{id}` 且状态实际变化 | `summary` 含前后状态文本；`detail_json` 为 `{"oldStatus":"...","newStatus":"..."}` |
+| `TASK_UPDATED` | `PUT .../tasks/{id}` 且标题 / 描述 / 优先级 / 截止时间任一变化 | `summary` 如「更新了任务标题」；`detail_json` 为 `{"changes":[...]}` |
+| `TASK_ASSIGNEE_CHANGED` | `PUT .../tasks/{id}` 且负责人实际变化 | `summary` 如「将任务负责人从 A 改为 B」；`detail_json` 含 `oldAssigneeId` / `newAssigneeId` 及名称快照 |
+| `TASK_DELETED` | `DELETE .../tasks/{id}` 成功 | `summary = "删除了任务"`；`task_title_snapshot = 删除前标题`；`detail_json = null` |
+| `TASK_DEPENDENCY_ADDED` | `POST .../dependencies` 成功 | `summary = "添加了前置任务依赖"`；`target_type = TASK_DEPENDENCY` |
+| `TASK_DEPENDENCY_REMOVED` | `DELETE .../dependencies/{dependsOnTaskId}` 成功 | `summary = "移除了前置任务依赖"` |
+| `TASK_UNASSIGNED_BY_MEMBER_LEAVE` | 成员离开 / 被 Owner 移除时 unassign | `summary` 含离开或被移除；`detail_json` 含 `trigger` |
 
-- `actor_id` / `actor_name_snapshot`：来自服务端当前登录用户（`CurrentUserIdProvider`）；
-- 状态未变化、业务校验失败（如依赖阻塞改 DONE）时不写入；
-- v1 不向本表写入负责人变更、删除、依赖变更等动作（枚举已预留，最终版再接入）。
+- **final（已完成）**：团队任务 final 版写入规则已全部接入上述 `action`。

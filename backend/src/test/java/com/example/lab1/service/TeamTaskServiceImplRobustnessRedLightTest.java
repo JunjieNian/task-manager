@@ -5,14 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.TeamTaskRequest;
-import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.entity.TaskLogAction;
 import com.example.lab1.entity.TaskLogTargetType;
@@ -297,12 +295,192 @@ class TeamTaskServiceImplRobustnessRedLightTest {
         }
     }
 
+    @Nested
+    @DisplayName("Lab4-final — 基本信息变更操作日志")
+    class BasicInfoUpdateOperationLog {
+
+        @Test
+        void updateTask_onSuccess_recordsExactlyOneUpdatedLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+
+            TeamTask task = new TeamTask();
+            task.setId(TASK_ID);
+            task.setTeamId(TEAM_ID);
+            task.setTitle("原标题");
+            task.setStatus(TeamTask.Status.TODO);
+            task.setPriority(TeamTask.Priority.MEDIUM);
+            task.setDueAt(LocalDateTime.of(2026, 6, 1, 12, 0));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(org.mockito.ArgumentMatchers.any(TeamTask.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+
+            TeamTaskRequest req = new TeamTaskRequest();
+            req.setTitle("新标题");
+            req.setStatus(TeamTask.Status.TODO);
+            req.setPriority(TeamTask.Priority.MEDIUM);
+            req.setDueAt(LocalDateTime.of(2026, 6, 1, 12, 0));
+
+            teamTaskService.updateTask(ADMIN_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(ADMIN_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_UPDATED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("新标题"),
+                            eq("更新了任务标题"),
+                            any());
+        }
+
+        @Test
+        @Disabled("红灯：基本信息日志写入失败时 updateTask 应整笔回滚")
+        void updateTask_logWriteFails_shouldRollbackBasicInfoChanges() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+
+            TeamTask task = new TeamTask();
+            task.setId(TASK_ID);
+            task.setTeamId(TEAM_ID);
+            task.setTitle("回滚");
+            task.setStatus(TeamTask.Status.TODO);
+            task.setPriority(TeamTask.Priority.MEDIUM);
+            task.setDueAt(LocalDateTime.now());
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(org.mockito.ArgumentMatchers.any(TeamTask.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+            org.mockito.Mockito.doThrow(new RuntimeException("log failed"))
+                    .when(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_UPDATED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+
+            TeamTaskRequest req = new TeamTaskRequest();
+            req.setTitle("应回滚");
+            req.setStatus(TeamTask.Status.TODO);
+            req.setPriority(TeamTask.Priority.MEDIUM);
+            req.setDueAt(LocalDateTime.now());
+
+            assertThrows(
+                    RuntimeException.class,
+                    () -> teamTaskService.updateTask(ADMIN_ID, TEAM_ID, TASK_ID, req));
+        }
+    }
+
+    @Nested
+    @DisplayName("Lab4-final — 负责人变更操作日志")
+    class AssigneeChangeOperationLog {
+
+        @Test
+        void updateTask_onSuccess_recordsExactlyOneAssigneeChangedLog() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 5L))
+                    .thenReturn(Optional.of(new TeamMember()));
+            when(userRepository.findById(5L))
+                    .thenReturn(Optional.of(userWithUsername(5L, "member_a")));
+
+            TeamTask task = new TeamTask();
+            task.setId(TASK_ID);
+            task.setTeamId(TEAM_ID);
+            task.setTitle("负责人");
+            task.setStatus(TeamTask.Status.TODO);
+            task.setPriority(TeamTask.Priority.MEDIUM);
+            task.setDueAt(LocalDateTime.of(2026, 6, 1, 12, 0));
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(org.mockito.ArgumentMatchers.any(TeamTask.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+
+            TeamTaskRequest req = new TeamTaskRequest();
+            req.setTitle("负责人");
+            req.setAssigneeId(5L);
+            req.setStatus(TeamTask.Status.TODO);
+            req.setPriority(TeamTask.Priority.MEDIUM);
+            req.setDueAt(LocalDateTime.of(2026, 6, 1, 12, 0));
+
+            teamTaskService.updateTask(ADMIN_ID, TEAM_ID, TASK_ID, req);
+
+            verify(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            eq(TEAM_ID),
+                            eq(ADMIN_ID),
+                            eq(TASK_ID),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            eq(TaskLogTargetType.TEAM_TASK),
+                            eq("负责人"),
+                            eq("将任务负责人从 未指派 改为 member_a"),
+                            any());
+        }
+
+        @Test
+        @Disabled("红灯：负责人变更日志写入失败时 updateTask 应整笔回滚")
+        void updateTask_logWriteFails_shouldRollbackAssigneeChanges() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+            when(teamMemberRepository.findByTeamIdAndUserId(TEAM_ID, 5L))
+                    .thenReturn(Optional.of(new TeamMember()));
+            when(userRepository.findById(5L))
+                    .thenReturn(Optional.of(userWithUsername(5L, "member_a")));
+
+            TeamTask task = new TeamTask();
+            task.setId(TASK_ID);
+            task.setTeamId(TEAM_ID);
+            task.setTitle("回滚负责人");
+            task.setStatus(TeamTask.Status.TODO);
+            task.setPriority(TeamTask.Priority.MEDIUM);
+            task.setDueAt(LocalDateTime.now());
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskRepository.save(org.mockito.ArgumentMatchers.any(TeamTask.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+            org.mockito.Mockito.doThrow(new RuntimeException("log failed"))
+                    .when(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_ASSIGNEE_CHANGED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+
+            TeamTaskRequest req = new TeamTaskRequest();
+            req.setTitle("回滚负责人");
+            req.setAssigneeId(5L);
+            req.setStatus(TeamTask.Status.TODO);
+            req.setPriority(TeamTask.Priority.MEDIUM);
+            req.setDueAt(LocalDateTime.now());
+
+            assertThrows(
+                    RuntimeException.class,
+                    () -> teamTaskService.updateTask(ADMIN_ID, TEAM_ID, TASK_ID, req));
+        }
+
+        private static com.example.lab1.entity.User userWithUsername(long id, String username) {
+            com.example.lab1.entity.User user = new com.example.lab1.entity.User();
+            user.setId(id);
+            user.setUsername(username);
+            user.setPasswordHash("hash");
+            return user;
+        }
+    }
+
     @Test
-    void deleteTask_withImpact_recordsActivityLog() {
+    void deleteTask_withImpact_recordsActivityAndOperationLogs() {
         when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+        when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
         TeamTask task = new TeamTask();
         task.setId(TASK_ID);
         task.setTeamId(TEAM_ID);
+        task.setTitle("依赖删除");
         when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
         when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
                 .thenReturn(new com.example.lab1.dto.DependencyImpactVO(2, 1));
@@ -318,5 +496,49 @@ class TeamTaskServiceImplRobustnessRedLightTest {
                         eq("TEAM_TASK"),
                         eq(TASK_ID),
                         eq("{\"removedAsSuccessor\":2,\"removedAsPredecessor\":1,\"totalRemoved\":3}"));
+        verify(taskOperationLogService)
+                .recordTeamTaskAction(
+                        eq(TEAM_ID),
+                        eq(ADMIN_ID),
+                        eq(TASK_ID),
+                        eq(TaskLogAction.TASK_DELETED),
+                        eq(TaskLogTargetType.TEAM_TASK),
+                        eq("依赖删除"),
+                        eq("删除了任务"),
+                        eq(null));
+    }
+
+    @Nested
+    @DisplayName("Lab4-final — 删除任务操作日志")
+    class DeleteTaskOperationLog {
+
+        @Test
+        @Disabled("红灯：删除日志写入失败时 deleteTask 应整笔回滚")
+        void deleteTask_logWriteFails_shouldRollbackDelete() {
+            when(teamPermissionService.requireAdmin(TEAM_ID, ADMIN_ID)).thenReturn(new TeamMember());
+            when(currentUserIdProvider.currentUserId()).thenReturn(ADMIN_ID);
+            TeamTask task = new TeamTask();
+            task.setId(TASK_ID);
+            task.setTeamId(TEAM_ID);
+            task.setTitle("回滚");
+            when(teamTaskRepository.findByIdAndTeamId(TASK_ID, TEAM_ID)).thenReturn(Optional.of(task));
+            when(teamTaskDependencyService.removeAllRelations(TEAM_ID, TASK_ID))
+                    .thenReturn(new com.example.lab1.dto.DependencyImpactVO(0, 0));
+            org.mockito.Mockito.doThrow(new RuntimeException("log failed"))
+                    .when(taskOperationLogService)
+                    .recordTeamTaskAction(
+                            anyLong(),
+                            anyLong(),
+                            anyLong(),
+                            eq(TaskLogAction.TASK_DELETED),
+                            any(),
+                            any(),
+                            any(),
+                            any());
+
+            assertThrows(
+                    RuntimeException.class,
+                    () -> teamTaskService.deleteTask(ADMIN_ID, TEAM_ID, TASK_ID));
+        }
     }
 }

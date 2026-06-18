@@ -23,9 +23,12 @@ import com.example.lab1.service.TeamTaskService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -135,7 +138,9 @@ public class TeamTaskServiceImpl implements TeamTaskService {
             teamTaskDependencyService.requireAllPredecessorsDone(teamId, taskId);
         }
 
+        BasicInfoSnapshot beforeBasicInfo = BasicInfoSnapshot.from(task);
         TeamTask.Status oldStatus = task.getStatus();
+        Long oldAssigneeId = task.getAssigneeId();
         task.setTitle(request.getTitle());
         task.setDescription(request.getDescription());
         task.setStatus(request.getStatus());
@@ -143,6 +148,8 @@ public class TeamTaskServiceImpl implements TeamTaskService {
         task.setDueAt(request.getDueAt());
         task.setAssigneeId(request.getAssigneeId());
         teamTaskRepository.save(task);
+        recordBasicInfoUpdateLogIfNeeded(teamId, taskId, task, beforeBasicInfo);
+        recordAssigneeChangeLogIfNeeded(teamId, taskId, task, oldAssigneeId);
         recordStatusChangeLogIfNeeded(teamId, taskId, task, oldStatus);
     }
 
@@ -170,6 +177,7 @@ public class TeamTaskServiceImpl implements TeamTaskService {
     }
 
     @Override
+    @Transactional
     public void deleteTask(long userId, long teamId, long taskId) {
         teamPermissionService.requireAdmin(teamId, userId);
         TeamTask task =
@@ -181,7 +189,20 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                                                 ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
         DependencyImpactVO impact = teamTaskDependencyService.removeAllRelations(teamId, taskId);
         recordDependencyCleanupOnTaskDelete(userId, teamId, taskId, impact);
+        recordTeamTaskDeleteLog(teamId, taskId, task.getTitle());
         teamTaskRepository.delete(task);
+    }
+
+    private void recordTeamTaskDeleteLog(long teamId, long taskId, String taskTitle) {
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                currentUserIdProvider.currentUserId(),
+                taskId,
+                TaskLogAction.TASK_DELETED,
+                TaskLogTargetType.TEAM_TASK,
+                taskTitle,
+                "删除了任务",
+                null);
     }
 
     private void recordDependencyCleanupOnTaskDelete(
@@ -218,6 +239,152 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                         + task.getStatus()
                         + "\"}");
     }
+
+    private void recordBasicInfoUpdateLogIfNeeded(
+            long teamId, long taskId, TeamTask task, BasicInfoSnapshot before) {
+        List<FieldChange> changes = before.collectChanges(task);
+        if (changes.isEmpty()) {
+            return;
+        }
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                currentUserIdProvider.currentUserId(),
+                taskId,
+                TaskLogAction.TASK_UPDATED,
+                TaskLogTargetType.TEAM_TASK,
+                task.getTitle(),
+                buildBasicInfoUpdateSummary(changes),
+                buildBasicInfoUpdateDetailJson(changes));
+    }
+
+    private void recordAssigneeChangeLogIfNeeded(
+            long teamId, long taskId, TeamTask task, Long oldAssigneeId) {
+        Long newAssigneeId = task.getAssigneeId();
+        if (Objects.equals(oldAssigneeId, newAssigneeId)) {
+            return;
+        }
+        String oldAssigneeName = resolveAssigneeDisplayName(oldAssigneeId);
+        String newAssigneeName = resolveAssigneeDisplayName(newAssigneeId);
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                currentUserIdProvider.currentUserId(),
+                taskId,
+                TaskLogAction.TASK_ASSIGNEE_CHANGED,
+                TaskLogTargetType.TEAM_TASK,
+                task.getTitle(),
+                "将任务负责人从 " + oldAssigneeName + " 改为 " + newAssigneeName,
+                buildAssigneeChangeDetailJson(
+                        oldAssigneeId, newAssigneeId, oldAssigneeName, newAssigneeName));
+    }
+
+    private String resolveAssigneeDisplayName(Long assigneeId) {
+        if (assigneeId == null) {
+            return "未指派";
+        }
+        return userRepository
+                .findById(assigneeId)
+                .map(User::getUsername)
+                .orElse("Unknown");
+    }
+
+    private static String buildAssigneeChangeDetailJson(
+            Long oldAssigneeId,
+            Long newAssigneeId,
+            String oldAssigneeName,
+            String newAssigneeName) {
+        return "{\"oldAssigneeId\":"
+                + jsonLongValue(oldAssigneeId)
+                + ",\"newAssigneeId\":"
+                + jsonLongValue(newAssigneeId)
+                + ",\"oldAssigneeName\":"
+                + jsonValue(oldAssigneeName)
+                + ",\"newAssigneeName\":"
+                + jsonValue(newAssigneeName)
+                + "}";
+    }
+
+    private static String jsonLongValue(Long value) {
+        return value == null ? "null" : value.toString();
+    }
+
+    private static String buildBasicInfoUpdateSummary(List<FieldChange> changes) {
+        if (changes.size() == 1) {
+            return "更新了任务" + changes.get(0).label();
+        }
+        String fields =
+                changes.stream().map(FieldChange::label).collect(Collectors.joining("、"));
+        return "更新了任务" + fields;
+    }
+
+    private static String buildBasicInfoUpdateDetailJson(List<FieldChange> changes) {
+        StringBuilder json = new StringBuilder("{\"changes\":[");
+        for (int i = 0; i < changes.size(); i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            FieldChange change = changes.get(i);
+            json.append("{\"field\":")
+                    .append(jsonString(change.fieldKey()))
+                    .append(",\"oldValue\":")
+                    .append(jsonValue(change.oldValue()))
+                    .append(",\"newValue\":")
+                    .append(jsonValue(change.newValue()))
+                    .append('}');
+        }
+        json.append("]}");
+        return json.toString();
+    }
+
+    private static String jsonString(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
+    }
+
+    private static String jsonValue(String value) {
+        return value == null ? "null" : jsonString(value);
+    }
+
+    private record BasicInfoSnapshot(String title, String description, TeamTask.Priority priority, LocalDateTime dueAt) {
+
+        static BasicInfoSnapshot from(TeamTask task) {
+            return new BasicInfoSnapshot(
+                    task.getTitle(), task.getDescription(), task.getPriority(), task.getDueAt());
+        }
+
+        List<FieldChange> collectChanges(TeamTask task) {
+            List<FieldChange> changes = new ArrayList<>();
+            if (!Objects.equals(title, task.getTitle())) {
+                changes.add(new FieldChange("title", "标题", title, task.getTitle()));
+            }
+            if (!Objects.equals(description, task.getDescription())) {
+                changes.add(
+                        new FieldChange(
+                                "description", "描述", description, task.getDescription()));
+            }
+            if (priority != task.getPriority()) {
+                changes.add(
+                        new FieldChange(
+                                "priority",
+                                "优先级",
+                                priority == null ? null : priority.name(),
+                                task.getPriority() == null ? null : task.getPriority().name()));
+            }
+            if (!Objects.equals(dueAt, task.getDueAt())) {
+                changes.add(
+                        new FieldChange(
+                                "dueAt",
+                                "截止时间",
+                                formatDueAt(dueAt),
+                                formatDueAt(task.getDueAt())));
+            }
+            return changes;
+        }
+
+        private static String formatDueAt(LocalDateTime value) {
+            return value == null ? null : value.toString();
+        }
+    }
+
+    private record FieldChange(String fieldKey, String label, String oldValue, String newValue) {}
 
     /**
      * 若请求中指定了负责人，则校验其必须为该团队成员；{@code assigneeId == null} 表示不指派。

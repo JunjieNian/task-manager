@@ -3,12 +3,16 @@ package com.example.lab1.service.impl;
 import com.example.lab1.common.ErrorCode;
 import com.example.lab1.dto.DependencyImpactVO;
 import com.example.lab1.dto.TeamDependencyVO;
+import com.example.lab1.entity.TaskLogAction;
+import com.example.lab1.entity.TaskLogTargetType;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.entity.TeamTaskDependency;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.ActivityLogService;
+import com.example.lab1.service.TaskOperationLogService;
 import com.example.lab1.service.TeamPermissionService;
 import com.example.lab1.service.TeamTaskDependencyService;
 import com.example.lab1.service.util.DependencyGraphChecker;
@@ -30,6 +34,8 @@ public class TeamTaskDependencyServiceImpl implements TeamTaskDependencyService 
     private final TeamTaskDependencyRepository dependencyRepository;
     private final TeamTaskRepository teamTaskRepository;
     private final TeamPermissionService teamPermissionService;
+    private final TaskOperationLogService taskOperationLogService;
+    private final CurrentUserIdProvider currentUserIdProvider;
     @SuppressWarnings("unused")
     private final ActivityLogService activityLogService;
 
@@ -37,10 +43,14 @@ public class TeamTaskDependencyServiceImpl implements TeamTaskDependencyService 
             TeamTaskDependencyRepository dependencyRepository,
             TeamTaskRepository teamTaskRepository,
             TeamPermissionService teamPermissionService,
+            TaskOperationLogService taskOperationLogService,
+            CurrentUserIdProvider currentUserIdProvider,
             ActivityLogService activityLogService) {
         this.dependencyRepository = dependencyRepository;
         this.teamTaskRepository = teamTaskRepository;
         this.teamPermissionService = teamPermissionService;
+        this.taskOperationLogService = taskOperationLogService;
+        this.currentUserIdProvider = currentUserIdProvider;
         this.activityLogService = activityLogService;
     }
 
@@ -80,7 +90,9 @@ public class TeamTaskDependencyServiceImpl implements TeamTaskDependencyService 
         edge.setTaskId(taskId);
         edge.setDependsOnTaskId(dependsOnTaskId);
         try {
-            return dependencyRepository.save(edge).getId();
+            long edgeId = dependencyRepository.save(edge).getId();
+            recordDependencyAddedLog(teamId, taskId, task.getTitle(), dependsOnTaskId, dependsOnTask.getTitle());
+            return edgeId;
         } catch (DataIntegrityViolationException ex) {
             throw new BusinessException(ErrorCode.CONFLICT, "该依赖关系已存在");
         }
@@ -90,7 +102,8 @@ public class TeamTaskDependencyServiceImpl implements TeamTaskDependencyService 
     @Transactional
     public void removeDependency(long userId, long teamId, long taskId, long dependsOnTaskId) {
         teamPermissionService.requireAdmin(teamId, userId);
-        requireTeamTask(teamId, taskId);
+        TeamTask task = requireTeamTask(teamId, taskId);
+        TeamTask dependsOnTask = requireTeamTask(teamId, dependsOnTaskId);
         TeamTaskDependency edge =
                 dependencyRepository
                         .findByTeamIdAndTaskIdAndDependsOnTaskId(teamId, taskId, dependsOnTaskId)
@@ -98,6 +111,8 @@ public class TeamTaskDependencyServiceImpl implements TeamTaskDependencyService 
                                 () ->
                                         new BusinessException(
                                                 ErrorCode.DEPENDENCY_NOT_FOUND, "依赖关系不存在"));
+        recordDependencyRemovedLog(
+                teamId, taskId, task.getTitle(), dependsOnTaskId, dependsOnTask.getTitle());
         dependencyRepository.delete(edge);
     }
 
@@ -130,6 +145,55 @@ public class TeamTaskDependencyServiceImpl implements TeamTaskDependencyService 
                 dependencyRepository.findByTeamIdAndDependsOnTaskId(teamId, taskId).size();
         dependencyRepository.deleteAllRelationsByTaskId(teamId, taskId);
         return new DependencyImpactVO(asSuccessor, asPredecessor);
+    }
+
+    private void recordDependencyAddedLog(
+            long teamId,
+            long taskId,
+            String taskTitle,
+            long dependsOnTaskId,
+            String dependsOnTitle) {
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                currentUserIdProvider.currentUserId(),
+                taskId,
+                TaskLogAction.TASK_DEPENDENCY_ADDED,
+                TaskLogTargetType.TASK_DEPENDENCY,
+                taskTitle,
+                "添加了前置任务依赖",
+                buildDependencyDetailJson(dependsOnTaskId, dependsOnTitle));
+    }
+
+    private void recordDependencyRemovedLog(
+            long teamId,
+            long taskId,
+            String taskTitle,
+            long dependsOnTaskId,
+            String dependsOnTitle) {
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                currentUserIdProvider.currentUserId(),
+                taskId,
+                TaskLogAction.TASK_DEPENDENCY_REMOVED,
+                TaskLogTargetType.TASK_DEPENDENCY,
+                taskTitle,
+                "移除了前置任务依赖",
+                buildDependencyDetailJson(dependsOnTaskId, dependsOnTitle));
+    }
+
+    private static String buildDependencyDetailJson(long dependsOnTaskId, String dependsOnTitle) {
+        return "{\"dependsOnTaskId\":"
+                + dependsOnTaskId
+                + ",\"dependsOnTitle\":"
+                + jsonValue(dependsOnTitle)
+                + "}";
+    }
+
+    private static String jsonValue(String value) {
+        if (value == null) {
+            return "null";
+        }
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     private TeamTask requireTeamTask(long teamId, long taskId) {
