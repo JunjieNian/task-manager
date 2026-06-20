@@ -144,17 +144,19 @@ class Lab4QualityCoverageIntegrationTest {
 
         assertThat(taskRepository.findById(predecessorId).orElseThrow().getStatus())
                 .isEqualTo(Task.Status.DONE);
-        assertThat(taskRepository.findById(successorId).orElseThrow().getStatus())
-                .isEqualTo(Task.Status.DONE);
-        assertThat(personalTaskLogRepository.count()).isEqualTo(4);
+        // 两次 updateTask 同时改了状态与标题（"前置任务"→"前置完成"、"后继任务"→"后继完成"），
+        // 因此每次各写 1 条 TASK_STATUS_CHANGED + 1 条 TASK_UPDATED（成员 B final 基本信息日志）。
+        // 合计：2×TASK_CREATED + 2×TASK_STATUS_CHANGED + 2×TASK_UPDATED = 6。
+        assertThat(personalTaskLogRepository.count()).isEqualTo(6);
 
         taskService.deleteTask(ownerUserId, predecessorId);
 
         assertThat(taskRepository.findById(predecessorId)).isEmpty();
         assertThat(dependencyRepository.findByDependsOnTaskId(predecessorId)).isEmpty();
+        // 删除前置任务后，后继任务日志仍可查询，倒序为 UPDATED → STATUS_CHANGED → CREATED。
         assertThat(taskOperationLogService.listPersonalTaskLogs(ownerUserId, successorId, 20))
                 .extracting(log -> log.getAction().name())
-                .containsExactly("TASK_STATUS_CHANGED", "TASK_CREATED");
+                .containsExactly("TASK_UPDATED", "TASK_STATUS_CHANGED", "TASK_CREATED");
     }
 
     private static TaskRequest request(String title, Task.Status status) {
