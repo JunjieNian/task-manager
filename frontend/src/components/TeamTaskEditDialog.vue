@@ -29,12 +29,13 @@
       </el-form-item>
 
       <el-form-item label="负责人" prop="assigneeId">
-        <el-select v-model="form.assigneeId" placeholder="请选择负责人">
+        <el-select v-model="form.assigneeId" placeholder="请选择负责人" clearable>
           <el-option
-            v-for="member in members"
+            v-for="member in assigneeOptions"
             :key="member.userId"
             :label="member.username"
             :value="member.userId"
+            :disabled="member.disabled"
           />
         </el-select>
       </el-form-item>
@@ -61,7 +62,7 @@
 </template>
 
 <script setup>
-import { ref, watch, reactive } from 'vue'
+import { computed, ref, watch, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import { teamTaskApi } from '@/api/teamTask'
 import { shouldShowNetworkError } from '@/utils/requestError'
@@ -77,6 +78,23 @@ const emit = defineEmits(['update:visible', 'task-updated'])
 const formRef = ref(null)
 const loading = ref(false)
 const isEdit = ref(false)
+
+const assigneeOptions = computed(() => {
+  const list = Array.isArray(props.members) ? [...props.members] : []
+  const task = props.task
+  if (
+    task?.assigneeLeftTeam &&
+    task.assigneeId != null &&
+    !list.some(member => member.userId === task.assigneeId)
+  ) {
+    list.unshift({
+      userId: task.assigneeId,
+      username: `${task.assigneeName || `用户 ${task.assigneeId}`}（已离队）`,
+      disabled: true
+    })
+  }
+  return list
+})
 
 const form = reactive({
   title: '',
