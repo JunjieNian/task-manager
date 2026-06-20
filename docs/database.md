@@ -40,6 +40,7 @@ Lab1 阶段数据库设计目标如下：
 | teams | Lab2：团队基本信息 |
 | team_members | Lab2：团队成员与角色（`UNIQUE(team_id, user_id)`） |
 | team_tasks | Lab2：团队任务（与个人任务表 `tasks` 隔离，见 §13） |
+| notifications | Lab4-final：站内通知，当前用于成员离队后提醒 Owner/Admin |
 
 ### 2.2 实体关系概述（Lab1 核心）
 
@@ -598,3 +599,27 @@ Service 层（防御性双保险）：删除任务前显式调用
 | `TASK_UNASSIGNED_BY_MEMBER_LEAVE` | 成员离开 / 被 Owner 移除时 unassign | `summary` 含离开或被移除；`detail_json` 含 `trigger` |
 
 - **final（已完成）**：团队任务 final 版写入规则已全部接入上述 `action`。
+
+---
+
+## 16. Lab4-final：站内通知表
+
+`notifications` 用于面向单个收件人发送提醒。当前触发点为成员主动离开团队或被 Owner 移出团队后，提醒 Owner/Admin 重新分配被释放的未完成任务；已完成任务保留历史负责人。
+
+| 字段名 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| id | BIGINT | 主键，自增 | 通知主键 |
+| recipient_user_id | BIGINT | 非空 | 收件人 user_id |
+| team_id | BIGINT | 可空 | 关联团队 |
+| type | VARCHAR(64) | 非空 | 通知类型，如 `MEMBER_LEFT_REASSIGN` |
+| message | VARCHAR(500) | 非空 | 前端可直接展示的通知文案 |
+| payload_json | TEXT | 可空 | 结构化负载，含离队成员、任务计数等 |
+| is_read | BOOLEAN | 非空，默认 false | 是否已读 |
+| created_at | DATETIME | 非空，默认当前时间 | 创建时间 |
+
+索引：
+- `idx_notif_recipient_read_created (recipient_user_id, is_read, created_at)`：支持当前用户通知栏倒序分页与未读数查询。
+
+设计说明：
+- 不对团队或任务建级联外键：通知是用户维度的历史提醒，不应因团队/任务删除而自动消失。
+- 标记已读时必须校验 `recipient_user_id` 为当前用户，避免越权读取或篡改他人通知。

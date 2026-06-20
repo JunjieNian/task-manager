@@ -27,6 +27,8 @@ public class TeamTaskVO implements Serializable {
     private String creatorName;
     /** 负责人用户名；未指派或未解析到则为 {@code null} */
     private String assigneeName;
+    /** 负责人是否已离队：已指派但不再是当前团队成员（如已完成任务保留的历史负责人）时为 {@code true} */
+    private boolean assigneeLeftTeam;
     private String title;
     private String description;
     private TeamTask.Status status;

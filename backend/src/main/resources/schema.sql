@@ -213,3 +213,21 @@ CREATE TABLE IF NOT EXISTS team_task_logs (
     INDEX idx_ttl_team_task_created (team_id, task_id, created_at),
     INDEX idx_ttl_team_created      (team_id, created_at)
 );
+
+-- -------------------------------------------------------
+-- notifications 表（Lab4 新增）
+-- 面向单个收件人的站内通知，带未读状态；当前用于成员离队后提醒 Owner/Admin 重新分配任务。
+-- 不对团队/任务做级联外键：通知是独立提醒，团队或任务变动不应连带删除历史提醒。
+-- -------------------------------------------------------
+CREATE TABLE IF NOT EXISTS notifications (
+    id                BIGINT       NOT NULL AUTO_INCREMENT,
+    recipient_user_id BIGINT       NOT NULL,
+    team_id           BIGINT,
+    type              VARCHAR(64)  NOT NULL,
+    message           VARCHAR(500) NOT NULL,
+    payload_json      TEXT,
+    is_read           BOOLEAN      NOT NULL DEFAULT FALSE,
+    created_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    INDEX idx_notif_recipient_read_created (recipient_user_id, is_read, created_at)
+);

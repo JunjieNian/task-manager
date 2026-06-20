@@ -844,6 +844,7 @@ Authorization: Bearer <token>
 |---|---|---|
 | creatorName | string \| null | 创建人用户名；用户表无对应行时为 `null` |
 | assigneeName | string \| null | 负责人用户名；未指派或用户表无对应行时为 `null` |
+| assigneeLeftTeam | boolean | 负责人是否已离队；用于展示「负责人 xxx（已离队）」 |
 
 其余字段与任务实体一致（含 `creatorId`、`assigneeId` 等）。**响应 JSON 时间**：`dueAt`、`createdAt`、`updatedAt` 为 **`yyyy-MM-dd HH:mm:ss`**（与 §2.3 及 `TeamTaskVO` 上 `@JsonFormat` 一致）。
 
@@ -1195,7 +1196,7 @@ POST   /api/teams/{teamId}/transfer-owner         [Owner]   body: { newOwnerUser
 DELETE /api/teams/{teamId}                        [Owner]
 ```
 
-`leave` 副作用：将该用户在该团队的全部 `team_tasks.assignee_id` 置 NULL；
+`leave` 副作用：该用户的未完成团队任务 `assignee_id` 置 NULL；已完成任务保留历史负责人，并在 `TeamTaskVO.assigneeLeftTeam = true`；
 `transfer-owner` 副作用：原 Owner → ADMIN，目标 Admin → OWNER（同一事务内）；
 `DELETE /api/teams/{teamId}` 副作用：物理删除，依赖外键 `ON DELETE CASCADE` 清理 members / tasks / dependencies / activities。
 
@@ -1214,7 +1215,7 @@ GET /api/teams/{teamId}/activities  [Member]    query: limit (≤200, 默认 50)
 | `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 当目标 = DONE 时校验前置完成（60305） |
 | `PUT   /api/teams/{teamId}/tasks/{taskId}` | 当目标 status = DONE 时同样校验 |
 | `DELETE /api/teams/{teamId}/tasks/{taskId}` | 级联清理依赖 + 写活动日志 |
-| `DELETE /api/teams/{teamId}/members/{userId}` | 自动 unassign 该用户的任务 + 写活动日志 |
+| `DELETE /api/teams/{teamId}/members/{userId}` | 未完成任务自动 unassign；已完成任务保留历史负责人；写活动日志并通知 Owner/Admin |
 | `PUT    /api/tasks/{id}` | DONE 时校验前置（个人任务） |
 | `DELETE /api/tasks/{id}` | 级联清理个人任务依赖 |
 
@@ -1357,4 +1358,34 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs           [Team member]
 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态变更时追加 `TASK_STATUS_CHANGED`；标题 / 描述 / 优先级 / 截止时间变更时追加 `TASK_UPDATED`；负责人变更时追加 `TASK_ASSIGNEE_CHANGED` |
 | `DELETE /api/teams/{teamId}/tasks/{taskId}` | 删除前追加 1 条 `TASK_DELETED` 到 `team_task_logs`（Lab3 依赖清理活动仍写 `team_activities`） |
 | `POST/DELETE .../tasks/{taskId}/dependencies` | 追加 `TASK_DEPENDENCY_ADDED` / `TASK_DEPENDENCY_REMOVED` |
-| `POST .../leave`、`DELETE .../members/{userId}` | 每个被 unassign 的任务追加 `TASK_UNASSIGNED_BY_MEMBER_LEAVE` |
+| `POST .../leave`、`DELETE .../members/{userId}` | 每个被 unassign 的未完成任务追加 `TASK_UNASSIGNED_BY_MEMBER_LEAVE`；已完成任务保留原负责人并在列表/详情标记 `assigneeLeftTeam=true`；同时给 Owner/Admin 写站内通知 |
+
+### 站内通知 — 成员离队提醒（Lab4-final）
+
+成员主动离开或被 Owner 移出团队时，后端会给该团队 **Owner + Admin**（排除离队者本人）写入 `notifications`，提示重新分配被释放的未完成任务；已完成任务保留历史负责人。
+
+```
+GET  /api/notifications?unreadOnly=false&limit=20  [Current user]
+GET  /api/notifications/unread-count              [Current user]
+POST /api/notifications/{id}/read                  [Recipient only]
+POST /api/notifications/read-all                   [Current user]
+```
+
+返回字段（`NotificationVO`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | number | 通知 ID |
+| recipientUserId | number | 收件人用户 ID |
+| teamId | number \| null | 关联团队 |
+| type | string | 语义 key，当前为 `MEMBER_LEFT_REASSIGN` |
+| message | string | 前端可直接展示的通知文案 |
+| payloadJson | string \| null | 结构化负载，含 `leftUserId`、`removedByOwner`、`unassignedCount`、`retainedDoneCount` |
+| read | boolean | 是否已读 |
+| createdAt | string | `yyyy-MM-dd HH:mm:ss` |
+
+权限与边界：
+
+- 通知收件人以后端登录态为准，不接受前端传入 userId；
+- 单条标记已读时，若通知不属于当前用户，统一按「通知不存在」处理，避免越权探测；
+- `limit` 最小按 1、最大按 100 处理。

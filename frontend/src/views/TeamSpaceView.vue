@@ -134,6 +134,14 @@
                 <el-table-column label="负责人" width="140">
                   <template #default="{ row }">
                     <el-tag v-if="row.assigneeId == null" type="info" size="small">未分配</el-tag>
+                    <el-tag
+                      v-else-if="row.assigneeLeftTeam"
+                      type="warning"
+                      size="small"
+                      effect="plain"
+                    >
+                      {{ getAssigneeName(row) }}
+                    </el-tag>
                     <span v-else>{{ getAssigneeName(row) }}</span>
                   </template>
                 </el-table-column>
@@ -170,7 +178,13 @@
                       @click="completeTask(row)"
                     >完成</el-button>
                     <el-button
-                      v-if="canUpdateStatus(row) && row.status === 'DONE'"
+                      v-if="canReopenLeftAssigneeTask(row)"
+                      type="warning"
+                      size="small"
+                      @click="reopenLeftAssigneeTask(row)"
+                    >重新开始</el-button>
+                    <el-button
+                      v-else-if="canUpdateStatus(row) && row.status === 'DONE'"
                       size="small"
                       @click="changeTaskStatus(row)"
                     >重新开始</el-button>
@@ -228,7 +242,15 @@
                 </el-tag>
               </el-descriptions-item>
               <el-descriptions-item label="负责人">
-                {{ getAssigneeName(selectedTask) }}
+                <el-tag
+                  v-if="selectedTask.assigneeLeftTeam"
+                  type="warning"
+                  size="small"
+                  effect="plain"
+                >
+                  {{ getAssigneeName(selectedTask) }}
+                </el-tag>
+                <span v-else>{{ getAssigneeName(selectedTask) }}</span>
               </el-descriptions-item>
               <el-descriptions-item label="截止时间">
                 {{ formatDueDate(selectedTask.dueAt) }}
@@ -550,6 +572,8 @@ const confirmRemoveMember = async (member) => {
     await teamApi.removeMember(teamId.value, member.userId)
     ElMessage.success('成员已移除')
     await fetchMembers()
+    await fetchTasks()
+    await refreshSelectedTaskLog(selectedTask.value?.id)
   } catch (error) {
     if (error !== 'cancel') {
       ElMessage.error('移除失败')
@@ -583,6 +607,12 @@ const canUpdateStatus = (task) => {
   return task.assigneeId === currentUserId.value
 }
 
+const canManageTeamTasks = () => ['Admin', 'Owner'].includes(currentUserRole.value)
+
+const canReopenLeftAssigneeTask = (task) => {
+  return canManageTeamTasks() && task.status === 'DONE' && task.assigneeLeftTeam
+}
+
 const isTeamDependencyBlocked = (task) => {
   const deps = dependencyStore.team[`${teamId.value}:${task.id}`] || []
   return deps.some(dep => dep.dependsOnStatus !== 'DONE')
@@ -607,11 +637,46 @@ const changeTaskStatus = async (task) => {
   }
 }
 
+const buildTaskUpdatePayload = (task, overrides = {}) => ({
+  title: task.title,
+  description: task.description || null,
+  priority: task.priority || 'MEDIUM',
+  status: task.status || 'TODO',
+  assigneeId: task.assigneeId ?? null,
+  dueAt: task.dueAt,
+  ...overrides
+})
+
+const reopenLeftAssigneeTask = async (task) => {
+  try {
+    await ElMessageBox.confirm(
+      '该任务的负责人已离队。重新开始后负责人将自动清空为未分配，请再指派给当前成员。',
+      '重新开始任务',
+      { confirmButtonText: '确认重新开始', cancelButtonText: '取消', type: 'warning' }
+    )
+    await teamTaskApi.update(teamId.value, task.id, buildTaskUpdatePayload(task, { status: 'TODO' }))
+    ElMessage.success('任务已重新开始，负责人已清空为未分配')
+    await fetchTasks()
+    await refreshSelectedTaskLog(task.id)
+  } catch (error) {
+    if (error !== 'cancel' && shouldShowNetworkError(error)) {
+      ElMessage.error('更新状态失败')
+    }
+  }
+}
+
 const getAssigneeName = (task) => {
-  if (task.assigneeName) return task.assigneeName
-  if (task.assignee?.username) return task.assignee.username
+  if (task.assigneeId == null) return '未分配'
+  const baseName =
+    task.assigneeName ||
+    task.assignee?.username ||
+    members.value.find(m => m.userId === task.assigneeId)?.username ||
+    `用户 ${task.assigneeId}`
+  if (task.assigneeLeftTeam) {
+    return `${baseName}（已离队）`
+  }
   const member = members.value.find(m => m.userId === task.assigneeId)
-  return member?.username || '未分配'
+  return member?.username || baseName
 }
 
 const formatDueDate = (value) => value ? value.split(/[T ]/)[0] : '-'

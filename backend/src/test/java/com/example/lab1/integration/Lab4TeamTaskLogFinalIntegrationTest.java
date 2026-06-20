@@ -30,6 +30,7 @@ import com.example.lab1.repository.TeamTaskRepository;
 import com.example.lab1.repository.UserRepository;
 import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.ActivityLogService;
+import com.example.lab1.service.NotificationService;
 import com.example.lab1.service.impl.TaskOperationLogServiceImpl;
 import com.example.lab1.service.impl.TeamLifecycleServiceImpl;
 import com.example.lab1.service.impl.TeamPermissionServiceImpl;
@@ -79,6 +80,7 @@ class Lab4TeamTaskLogFinalIntegrationTest {
     @Autowired private UserRepository userRepository;
 
     @MockBean private ActivityLogService activityLogService;
+    @MockBean private NotificationService notificationService;
     @MockBean private CurrentUserIdProvider currentUserIdProvider;
 
     private MockMvc logMvc;

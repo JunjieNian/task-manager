@@ -7,6 +7,7 @@ import com.example.lab1.dto.TeamTaskVO;
 import com.example.lab1.dto.UpdateTeamTaskStatusRequest;
 import com.example.lab1.entity.TaskLogAction;
 import com.example.lab1.entity.TaskLogTargetType;
+import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamTask;
 import com.example.lab1.entity.User;
 import com.example.lab1.exception.BusinessException;
@@ -74,7 +75,8 @@ public class TeamTaskServiceImpl implements TeamTaskService {
         teamPermissionService.requireMembership(teamId, userId);
         List<TeamTask> entities = teamTaskRepository.findByTeamIdOrderByDueAtAscIdAsc(teamId);
         Map<Long, String> idToUsername = loadIdToUsername(collectUserIds(entities));
-        return entities.stream().map(e -> toVoWithUsernames(e, idToUsername)).toList();
+        Set<Long> memberIds = loadTeamMemberIds(teamId);
+        return entities.stream().map(e -> toVoWithUsernames(e, idToUsername, memberIds)).toList();
     }
 
     @Override
@@ -88,7 +90,7 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                                         new BusinessException(
                                                 ErrorCode.TEAM_TASK_NOT_FOUND, "团队任务不存在"));
         Map<Long, String> idToUsername = loadIdToUsername(collectUserIds(List.of(task)));
-        return toVoWithUsernames(task, idToUsername);
+        return toVoWithUsernames(task, idToUsername, loadTeamMemberIds(teamId));
     }
 
     @Override
@@ -125,7 +127,6 @@ public class TeamTaskServiceImpl implements TeamTaskService {
     @Transactional
     public void updateTask(long userId, long teamId, long taskId, TeamTaskRequest request) {
         teamPermissionService.requireAdmin(teamId, userId);
-        requireAssigneeInTeamIfPresent(teamId, request.getAssigneeId());
 
         TeamTask task =
                 teamTaskRepository
@@ -138,15 +139,19 @@ public class TeamTaskServiceImpl implements TeamTaskService {
             teamTaskDependencyService.requireAllPredecessorsDone(teamId, taskId);
         }
 
+        Long oldAssigneeId = task.getAssigneeId();
+        // 计算最终指派对象，处理"已离队负责人"的保留 / 重启清空逻辑
+        Long effectiveAssigneeId =
+                resolveEffectiveAssignee(teamId, request, oldAssigneeId);
+
         BasicInfoSnapshot beforeBasicInfo = BasicInfoSnapshot.from(task);
         TeamTask.Status oldStatus = task.getStatus();
-        Long oldAssigneeId = task.getAssigneeId();
         task.setTitle(request.getTitle());
         task.setDescription(request.getDescription());
         task.setStatus(request.getStatus());
         task.setPriority(request.getPriority());
         task.setDueAt(request.getDueAt());
-        task.setAssigneeId(request.getAssigneeId());
+        task.setAssigneeId(effectiveAssigneeId);
         teamTaskRepository.save(task);
         recordBasicInfoUpdateLogIfNeeded(teamId, taskId, task, beforeBasicInfo);
         recordAssigneeChangeLogIfNeeded(teamId, taskId, task, oldAssigneeId);
@@ -408,11 +413,14 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                 .collect(Collectors.toMap(User::getId, User::getUsername));
     }
 
-    private static TeamTaskVO toVoWithUsernames(TeamTask entity, Map<Long, String> idToUsername) {
+    private static TeamTaskVO toVoWithUsernames(
+            TeamTask entity, Map<Long, String> idToUsername, Set<Long> memberIds) {
         TeamTaskVO vo = TeamTaskVO.fromEntity(entity);
         vo.setCreatorName(idToUsername.get(entity.getCreatorId()));
         if (entity.getAssigneeId() != null) {
             vo.setAssigneeName(idToUsername.get(entity.getAssigneeId()));
+            // 负责人仍存在但已不是当前团队成员 → 已离队（保留在已完成任务上的历史负责人）
+            vo.setAssigneeLeftTeam(!memberIds.contains(entity.getAssigneeId()));
         }
         return vo;
     }
@@ -427,5 +435,41 @@ public class TeamTaskServiceImpl implements TeamTaskService {
                         () ->
                                 new BusinessException(
                                         ErrorCode.ASSIGNEE_NOT_TEAM_MEMBER, "指派对象不是该团队成员"));
+    }
+
+    /**
+     * 计算 {@code updateTask} 落库时真正写入的负责人，处理"已离队负责人"的特殊情形：
+     * <ul>
+     *   <li>旧负责人已离队且请求未改动该负责人：
+     *     <ul>
+     *       <li>目标状态仍为 DONE → 保留旧负责人（历史留痕），跳过团队成员校验；</li>
+     *       <li>目标状态非 DONE（任务被重新开始）→ 自动清空为未分配，等待重新分配。</li>
+     *     </ul>
+     *   </li>
+     *   <li>其余情形 → 按请求指派对象处理，并校验其必须为当前团队成员。</li>
+     * </ul>
+     */
+    private Long resolveEffectiveAssignee(long teamId, TeamTaskRequest request, Long oldAssigneeId) {
+        Long requested = request.getAssigneeId();
+        // 仅当请求保持原负责人不变时，才需判断其是否已离队；
+        // 其余情况（改派 / 清空）按常规校验，调用模式与查询次数与原逻辑一致。
+        if (oldAssigneeId != null && Objects.equals(requested, oldAssigneeId)) {
+            boolean stillMember =
+                    teamMemberRepository.findByTeamIdAndUserId(teamId, oldAssigneeId).isPresent();
+            if (!stillMember) {
+                // 已离队负责人：DONE 保留历史负责人，任务被重新开始则清空为未分配
+                return request.getStatus() == TeamTask.Status.DONE ? oldAssigneeId : null;
+            }
+            return requested;
+        }
+        requireAssigneeInTeamIfPresent(teamId, requested);
+        return requested;
+    }
+
+    /** 当前团队成员 user_id 集合，用于判断负责人是否已离队。 */
+    private Set<Long> loadTeamMemberIds(long teamId) {
+        return teamMemberRepository.findByTeamId(teamId).stream()
+                .map(TeamMember::getUserId)
+                .collect(Collectors.toSet());
     }
 }
