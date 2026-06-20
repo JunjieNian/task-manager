@@ -18,10 +18,9 @@
   - Owner 解散团队
 - **团队活动日志（Lab3）**：记录任务、成员、依赖、生命周期相关关键操作
 - **任务操作日志（Lab4）**：
-  - 个人任务创建 / 状态变更日志
-  - 团队任务创建 / 状态变更日志
-  - 个人与团队任务日志查询接口
-  - 日志接口权限兜底与质量回归测试
+  - 个人任务：创建 / 状态变更日志及查询接口
+  - 团队任务：创建 / 状态 / 基本信息 / 负责人 / 删除 / 依赖 / 离队 unassign 等操作日志及成员可读查询接口
+  - 日志接口权限兜底（owner / membership）与质量回归测试
 
 项目代码采用前后端分离结构，前端使用 Vue 3 + Vite，后端使用 Spring Boot 3 + Spring Security + JPA，数据库使用 MySQL 8。
 
@@ -65,6 +64,8 @@ Lab1/
 │  ├─ lab2_dev_plan.md
 │  ├─ lab3_dev_plan.md
 │  ├─ lab3_decisions.md
+│  ├─ lab4_dev_plan.md
+│  ├─ lab4_test_cases.md
 │  ├─ team-role.md
 │  └─ team-rule.md
 ├─ backend/
@@ -169,6 +170,7 @@ cd frontend
 npm install
 npm run dev
 npm run build
+npm test         # 冒烟：production build
 ```
 
 ### 后端
@@ -182,8 +184,9 @@ mvn test
 ### 测试与依赖说明
 
 - **后端**：`mvn test` 包含单元测试与基于嵌入式 H2 的集成测试（如 `TaskSpecificationsIntegrationTest`、`TeamTaskRepositoryIntegrationTest` 等，不依赖本机 MySQL）；任务列表的**关键字检索**与**默认排序**以后端实现及 `docs/api.md` §6.1 为准。
+- **Lab4 团队任务日志（成员 C）**：`mvn -Dtest=Lab4TeamTaskLogFinal*,TeamTaskLogController*,TeamLifecycleServiceImplTest,TeamTaskDependencyServiceImplTest test`；快速冒烟：`mvn -Dtest=Lab4TeamTaskLogV1SmokeTest test`。
 - **Lab4 质量门禁**：成员 E 补充的个人日志与回归测试可用 `mvn -Dtest=TaskServiceImplTest,Lab4QualityCoverageIntegrationTest test` 快速验证。
-- **前端**：可定期执行 `npm audit`，若提示漏洞可尝试 `npm audit fix`（以不破坏构建为准）。
+- **前端**：可定期执行 `npm audit`，必要时 `npm audit fix`（生产依赖 axios 等可升级；Vite/esbuild 开发依赖告警需 Vite 8 才能完全消除）。
 
 ---
 
@@ -206,7 +209,8 @@ mvn test
 
 ## 9. 当前说明
 
-- 当前 `develop` 已完成 **Lab4 v1 团队任务日志基础能力**，并补充成员 E 的个人日志质量门禁与 Lab1~Lab3 回归测试
+- **`feature/backend-team-task-log`（成员 C）**：团队任务操作日志 v1 + final 后端能力已完成（2026-06-14 收口）；华为云远端静态检查已通过；全量 `mvn test` 通过
+- 当前 `develop` 主线已具备 Lab4 v1 团队任务日志基础能力，并补充成员 E 的个人日志质量门禁与 Lab1~Lab3 回归测试
 - 当前整合分支默认后端端口为 `8081`
 - 前端通过 `/api` 代理访问后端，无需在代码里写完整域名
 - 登录后 JWT 通过 HttpOnly Cookie 下发，前端使用 `withCredentials: true` 自动携带，刷新页面后通过 `/api/auth/me` 恢复登录状态

@@ -1,16 +1,23 @@
 package com.example.lab1.service.impl;
 
 import com.example.lab1.common.ErrorCode;
+import com.example.lab1.entity.TaskLogAction;
+import com.example.lab1.entity.TaskLogTargetType;
 import com.example.lab1.entity.TeamMember;
 import com.example.lab1.entity.TeamRole;
 import com.example.lab1.entity.TeamTask;
+import com.example.lab1.entity.User;
 import com.example.lab1.exception.BusinessException;
 import com.example.lab1.repository.TeamActivityRepository;
 import com.example.lab1.repository.TeamMemberRepository;
 import com.example.lab1.repository.TeamRepository;
 import com.example.lab1.repository.TeamTaskDependencyRepository;
 import com.example.lab1.repository.TeamTaskRepository;
+import com.example.lab1.repository.UserRepository;
+import com.example.lab1.security.CurrentUserIdProvider;
 import com.example.lab1.service.ActivityLogService;
+import com.example.lab1.service.NotificationService;
+import com.example.lab1.service.TaskOperationLogService;
 import com.example.lab1.service.TeamLifecycleService;
 import com.example.lab1.service.TeamPermissionService;
 
@@ -37,6 +44,10 @@ public class TeamLifecycleServiceImpl implements TeamLifecycleService {
     private final TeamActivityRepository teamActivityRepository;
     private final TeamPermissionService teamPermissionService;
     private final ActivityLogService activityLogService;
+    private final TaskOperationLogService taskOperationLogService;
+    private final NotificationService notificationService;
+    private final CurrentUserIdProvider currentUserIdProvider;
+    private final UserRepository userRepository;
 
     public TeamLifecycleServiceImpl(
             TeamRepository teamRepository,
@@ -45,7 +56,11 @@ public class TeamLifecycleServiceImpl implements TeamLifecycleService {
             TeamTaskDependencyRepository teamTaskDependencyRepository,
             TeamActivityRepository teamActivityRepository,
             TeamPermissionService teamPermissionService,
-            ActivityLogService activityLogService) {
+            ActivityLogService activityLogService,
+            TaskOperationLogService taskOperationLogService,
+            NotificationService notificationService,
+            CurrentUserIdProvider currentUserIdProvider,
+            UserRepository userRepository) {
         this.teamRepository = teamRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.teamTaskRepository = teamTaskRepository;
@@ -53,6 +68,10 @@ public class TeamLifecycleServiceImpl implements TeamLifecycleService {
         this.teamActivityRepository = teamActivityRepository;
         this.teamPermissionService = teamPermissionService;
         this.activityLogService = activityLogService;
+        this.taskOperationLogService = taskOperationLogService;
+        this.notificationService = notificationService;
+        this.currentUserIdProvider = currentUserIdProvider;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -66,13 +85,18 @@ public class TeamLifecycleServiceImpl implements TeamLifecycleService {
                     "Owner cannot leave team directly. Transfer ownership or dissolve the team first.");
         }
 
-        // 3. 将该成员在此团队的任务全部 unassign
-        unassignUserTasks(teamId, userId);
+        // 3. 处理该成员在此团队的任务：未完成→未分配，已完成→保留历史负责人
+        UnassignResult result = unassignUserTasks(teamId, userId, UnassignTrigger.MEMBER_LEFT);
 
-        // 4. 删除成员关系
+        // 4. 通知 Owner + Admin 重新分配（删除成员关系前发送，收件人按当前成员关系计算）
+        notificationService.notifyManagersOnMemberLeave(
+                teamId, userId, resolveUsername(userId), false,
+                result.unassignedCount(), result.retainedDoneCount());
+
+        // 5. 删除成员关系
         teamMemberRepository.delete(member);
 
-        // 5. 记录活动日志
+        // 6. 记录活动日志
         activityLogService.record(teamId, userId, "MEMBER_LEFT", "MEMBER", userId, null);
     }
 
@@ -88,13 +112,19 @@ public class TeamLifecycleServiceImpl implements TeamLifecycleService {
                     "Cannot remove the owner through this interface. Use transfer or dissolve instead.");
         }
 
-        // 3. 将被移除成员的任务 unassign
-        unassignUserTasks(teamId, targetUserId);
+        // 3. 处理被移除成员的任务：未完成→未分配，已完成→保留历史负责人
+        UnassignResult result =
+                unassignUserTasks(teamId, targetUserId, UnassignTrigger.MEMBER_REMOVED);
 
-        // 4. 删除成员关系
+        // 4. 通知 Owner + Admin 重新分配（删除成员关系前发送）
+        notificationService.notifyManagersOnMemberLeave(
+                teamId, targetUserId, resolveUsername(targetUserId), true,
+                result.unassignedCount(), result.retainedDoneCount());
+
+        // 5. 删除成员关系
         teamMemberRepository.delete(targetMember);
 
-        // 5. 记录活动日志
+        // 6. 记录活动日志
         activityLogService.record(teamId, ownerId, "MEMBER_REMOVED", "MEMBER", targetUserId, null);
     }
 
@@ -150,16 +180,91 @@ public class TeamLifecycleServiceImpl implements TeamLifecycleService {
     // ----------------------------------------------------------------
 
     /**
-     * 将指定用户在指定团队中的全部任务取消分配（assignee_id = NULL）。
-     * 使用遍历方式更新，确保 JPA 自动跟踪变更，在事务提交时执行 UPDATE。
+     * 处理离队成员在该团队的任务：
+     * <ul>
+     *   <li><b>未完成</b>（非 DONE）任务：{@code assignee_id = NULL} 并写 unassign 操作日志；</li>
+     *   <li><b>已完成</b>（DONE）任务：保留原 {@code assignee_id} 作为历史负责人，前端显示
+     *       「xxx（已离队）」；待该任务被重新开始时再由 {@code TeamTaskServiceImpl.updateTask} 清空。</li>
+     * </ul>
+     *
+     * @return 受影响任务的计数（未分配数 / 保留的已完成数），用于生成提醒通知。
      */
-    private void unassignUserTasks(long teamId, long userId) {
+    private UnassignResult unassignUserTasks(
+            long teamId, long formerAssigneeId, UnassignTrigger trigger) {
+        long actorId = currentUserIdProvider.currentUserId();
+        String formerAssigneeName = resolveUsername(formerAssigneeId);
+        int unassignedCount = 0;
+        int retainedDoneCount = 0;
         List<TeamTask> tasks = teamTaskRepository.findByTeamId(teamId);
         for (TeamTask task : tasks) {
-            if (task.getAssigneeId() != null && task.getAssigneeId().equals(userId)) {
-                task.setAssigneeId(null);
-                teamTaskRepository.save(task); // 显式保存（可选，@Transactional 内 dirty checking 也会生效）
+            if (task.getAssigneeId() == null || !task.getAssigneeId().equals(formerAssigneeId)) {
+                continue;
             }
+            if (task.getStatus() == TeamTask.Status.DONE) {
+                // 已完成任务保留历史负责人，不清空、不写 unassign 日志
+                retainedDoneCount++;
+                continue;
+            }
+            recordMemberLeaveUnassignLog(
+                    teamId, task, formerAssigneeId, formerAssigneeName, trigger, actorId);
+            task.setAssigneeId(null);
+            teamTaskRepository.save(task);
+            unassignedCount++;
+        }
+        return new UnassignResult(unassignedCount, retainedDoneCount);
+    }
+
+    /** 离队任务处理结果：被置为未分配的（未完成）任务数与保留历史负责人的已完成任务数。 */
+    private record UnassignResult(int unassignedCount, int retainedDoneCount) {}
+
+    private void recordMemberLeaveUnassignLog(
+            long teamId,
+            TeamTask task,
+            long formerAssigneeId,
+            String formerAssigneeName,
+            UnassignTrigger trigger,
+            long actorId) {
+        taskOperationLogService.recordTeamTaskAction(
+                teamId,
+                actorId,
+                task.getId(),
+                TaskLogAction.TASK_UNASSIGNED_BY_MEMBER_LEAVE,
+                TaskLogTargetType.TEAM_TASK,
+                task.getTitle(),
+                trigger.summary,
+                buildUnassignDetailJson(formerAssigneeId, formerAssigneeName, trigger));
+    }
+
+    private String resolveUsername(long userId) {
+        return userRepository.findById(userId).map(User::getUsername).orElse("Unknown");
+    }
+
+    private static String buildUnassignDetailJson(
+            long formerAssigneeId, String formerAssigneeName, UnassignTrigger trigger) {
+        return "{\"formerAssigneeId\":"
+                + formerAssigneeId
+                + ",\"formerAssigneeName\":"
+                + jsonValue(formerAssigneeName)
+                + ",\"trigger\":\""
+                + trigger.name()
+                + "\"}";
+    }
+
+    private static String jsonValue(String value) {
+        if (value == null) {
+            return "null";
+        }
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    private enum UnassignTrigger {
+        MEMBER_LEFT("因成员离开取消任务指派"),
+        MEMBER_REMOVED("因成员被移除取消任务指派");
+
+        private final String summary;
+
+        UnassignTrigger(String summary) {
+            this.summary = summary;
         }
     }
 }

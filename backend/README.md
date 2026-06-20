@@ -15,6 +15,9 @@
   - `POST /api/teams/{teamId}/transfer-owner`
   - `DELETE /api/teams/{teamId}`
 - **团队活动日志（Lab3）**：`GET /api/teams/{teamId}/activities`
+- **任务操作日志（Lab4）**：
+  - 个人任务：`GET /api/tasks/{taskId}/logs`（成员 B 负责写入接入）
+  - 团队任务：`GET /api/teams/{teamId}/tasks/{taskId}/logs`（成员 C 负责；写入覆盖创建 / 状态 / 基本信息 / 负责人 / 删除 / 依赖 / 离队 unassign）
 - JWT 鉴权、统一错误响应
 
 后端当前默认要求：
@@ -263,9 +266,40 @@ mvn compile
 
 ---
 
-## 11. 常见问题
+## 11. Lab4 团队任务操作日志（成员 C）
 
-### 11.1 启动时报 Java 版本过低
+### 11.1 已实现能力
+
+| 类型 | 说明 |
+|---|---|
+| 写日志 | `TeamTaskServiceImpl`（CRUD）、`TeamTaskDependencyServiceImpl`（依赖）、`TeamLifecycleServiceImpl`（离队 unassign） |
+| 读日志 | `TeamTaskLogController` → `TaskOperationLogServiceImpl.listTeamTaskLogs` |
+| 权限 | 团队成员可读；非成员 `60301`；跨团队 task `60402` |
+
+`TaskLogAction` 枚举：`TASK_CREATED`、`TASK_STATUS_CHANGED`、`TASK_UPDATED`、`TASK_ASSIGNEE_CHANGED`、`TASK_DELETED`、`TASK_DEPENDENCY_ADDED`、`TASK_DEPENDENCY_REMOVED`、`TASK_UNASSIGNED_BY_MEMBER_LEAVE`。
+
+### 11.2 推荐测试命令
+
+```bash
+cd backend
+
+# final 子集
+mvn -Dtest=Lab4TeamTaskLogFinal*,TeamTaskLogController*,TeamLifecycleServiceImplTest,TeamTaskDependencyServiceImplTest test
+
+# v1 冒烟
+mvn -Dtest=Lab4TeamTaskLogV1SmokeTest test
+
+# 全量回归
+mvn test
+```
+
+契约与边界约定见 `docs/api.md` §Lab4、`docs/database.md` §15.2、`docs/lab4_dev_plan.md` §8.4。
+
+---
+
+## 12. 常见问题
+
+### 12.1 启动时报 Java 版本过低
 
 请确认：
 
@@ -274,7 +308,7 @@ mvn compile
 
 都指向 JDK 17。
 
-### 11.2 启动时报数据库连接失败
+### 12.2 启动时报数据库连接失败
 
 请检查：
 
@@ -282,6 +316,6 @@ mvn compile
 - `lab1` 数据库是否已创建
 - `application-local.yml` 中密码是否正确
 
-### 11.3 前端能打开但接口都失败
+### 12.3 前端能打开但接口都失败
 
 通常表示后端未成功启动，或前端代理目标端口与后端实际端口不一致。

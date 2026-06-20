@@ -844,6 +844,7 @@ Authorization: Bearer <token>
 |---|---|---|
 | creatorName | string \| null | 创建人用户名；用户表无对应行时为 `null` |
 | assigneeName | string \| null | 负责人用户名；未指派或用户表无对应行时为 `null` |
+| assigneeLeftTeam | boolean | 负责人是否已离队；用于展示「负责人 xxx（已离队）」 |
 
 其余字段与任务实体一致（含 `creatorId`、`assigneeId` 等）。**响应 JSON 时间**：`dueAt`、`createdAt`、`updatedAt` 为 **`yyyy-MM-dd HH:mm:ss`**（与 §2.3 及 `TeamTaskVO` 上 `@JsonFormat` 一致）。
 
@@ -1195,7 +1196,7 @@ POST   /api/teams/{teamId}/transfer-owner         [Owner]   body: { newOwnerUser
 DELETE /api/teams/{teamId}                        [Owner]
 ```
 
-`leave` 副作用：将该用户在该团队的全部 `team_tasks.assignee_id` 置 NULL；
+`leave` 副作用：该用户的未完成团队任务 `assignee_id` 置 NULL；已完成任务保留历史负责人，并在 `TeamTaskVO.assigneeLeftTeam = true`；
 `transfer-owner` 副作用：原 Owner → ADMIN，目标 Admin → OWNER（同一事务内）；
 `DELETE /api/teams/{teamId}` 副作用：物理删除，依赖外键 `ON DELETE CASCADE` 清理 members / tasks / dependencies / activities。
 
@@ -1214,7 +1215,7 @@ GET /api/teams/{teamId}/activities  [Member]    query: limit (≤200, 默认 50)
 | `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 当目标 = DONE 时校验前置完成（60305） |
 | `PUT   /api/teams/{teamId}/tasks/{taskId}` | 当目标 status = DONE 时同样校验 |
 | `DELETE /api/teams/{teamId}/tasks/{taskId}` | 级联清理依赖 + 写活动日志 |
-| `DELETE /api/teams/{teamId}/members/{userId}` | 自动 unassign 该用户的任务 + 写活动日志 |
+| `DELETE /api/teams/{teamId}/members/{userId}` | 未完成任务自动 unassign；已完成任务保留历史负责人；写活动日志并通知 Owner/Admin |
 | `PUT    /api/tasks/{id}` | DONE 时校验前置（个人任务） |
 | `DELETE /api/tasks/{id}` | 级联清理个人任务依赖 |
 
@@ -1223,7 +1224,7 @@ GET /api/teams/{teamId}/activities  [Member]    query: limit (≤200, 默认 50)
 ## Lab4 接口增量
 
 > 设计依据：`docs/lab4_dev_plan.md` §6。  
-> **团队任务操作日志 v1**（`feature/backend-team-task-log`）已实现：创建写日志、状态变更写日志、查询接口。个人任务日志由 `feature/backend-personal-task-log` 负责。
+> **团队任务操作日志**（`feature/backend-team-task-log`）**v1 + final 已全部实现**：创建 / 状态 / 基本信息 / 负责人 / 删除 / 依赖 / 离队 unassign 写日志，及成员可读查询接口。个人任务日志由 `feature/backend-personal-task-log` 负责。
 
 ### 任务操作日志 — 查询
 
@@ -1306,33 +1307,85 @@ GET /api/teams/{teamId}/tasks/{taskId}/logs           [Team member]
 - 团队任务日志：调用方必须是该 `teamId` 的团队成员（`TeamPermissionService.requireMembership`）；查询前校验团队存在，再校验 `team_tasks` 中 `(taskId, teamId)` 匹配；
 - 无权限访问不能只依赖前端隐藏按钮，后端必须返回合理错误。
 
-### 团队任务操作日志 — 写入（v1 已实现）
+### 团队任务操作日志 — 写入（final 已全部实现）
 
-写入在 **`TeamTaskServiceImpl` 业务事务内**完成，调用 `TaskOperationLogService.recordTeamTaskAction`；`TeamTaskLogController` **仅负责查询**。操作人取自 `CurrentUserIdProvider.currentUserId()`，不信任前端传入的用户 ID。
+写入在 **`TeamTaskServiceImpl` / `TeamTaskDependencyServiceImpl` / `TeamLifecycleServiceImpl` 业务事务内**完成，调用 `TaskOperationLogService.recordTeamTaskAction`；`TeamTaskLogController` **仅负责查询**。操作人取自 `CurrentUserIdProvider.currentUserId()`，不信任前端传入的用户 ID。
 
 | 业务操作 | HTTP 入口 | 写入时机 | `action` | `summary` | `detail_json` |
 |---|---|---|---|---|---|
 | 创建团队任务 | `POST /api/teams/{teamId}/tasks` | 任务落库成功后同事务写入 | `TASK_CREATED` | `创建了任务` | `null` |
 | 负责人 PATCH 状态 | `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 状态实际变更后 | `TASK_STATUS_CHANGED` | `将任务状态从 {old} 改为 {new}` | `{"oldStatus":"...","newStatus":"..."}` |
-| Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 仅当 `status` 发生变化时 | `TASK_STATUS_CHANGED` | 同上 | 同上 |
+| Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态实际变更后 | `TASK_STATUS_CHANGED` | 同上 | 同上 |
+| Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 标题 / 描述 / 优先级 / 截止时间任一变化 | `TASK_UPDATED` | `更新了任务{字段}` | `{"changes":[{"field":"...","oldValue":"...","newValue":"..."}]}` |
+| Admin PUT 完整更新 | `PUT /api/teams/{teamId}/tasks/{taskId}` | 负责人实际变更 | `TASK_ASSIGNEE_CHANGED` | `将任务负责人从 {oldName} 改为 {newName}` | `{"oldAssigneeId":...,"newAssigneeId":...,"oldAssigneeName":"...","newAssigneeName":"..."}` |
+| 删除团队任务 | `DELETE /api/teams/{teamId}/tasks/{taskId}` | 任务删除前同事务写入 | `TASK_DELETED` | `删除了任务` | `null` |
+| 添加团队任务依赖 | `POST /api/teams/{teamId}/tasks/{taskId}/dependencies` | 依赖落库成功后 | `TASK_DEPENDENCY_ADDED` | `添加了前置任务依赖` | `{"dependsOnTaskId":...,"dependsOnTitle":"..."}` |
+| 删除团队任务依赖 | `DELETE /api/teams/{teamId}/tasks/{taskId}/dependencies/{dependsOnTaskId}` | 依赖删除前 | `TASK_DEPENDENCY_REMOVED` | `移除了前置任务依赖` | 同上 |
+| 成员离开 / 被移除 | `POST .../leave` / `DELETE .../members/{userId}` | 任务 unassign 时（每个受影响任务一条） | `TASK_UNASSIGNED_BY_MEMBER_LEAVE` | `因成员离开取消任务指派` / `因成员被移除取消任务指派` | `{"formerAssigneeId":...,"formerAssigneeName":"...","trigger":"MEMBER_LEFT"|"MEMBER_REMOVED"}` |
 
-v1 **尚未**写入 `team_task_logs` 的操作（留待最终版）：
+**final 增量（基本信息）**：仅当 `title`、`description`、`priority`、`dueAt` 发生变化时写入 `TASK_UPDATED`；**不含** `status`、`assigneeId` 变更。
 
-- 仅修改标题 / 描述 / 优先级 / 截止时间（状态不变）
-- 修改负责人（`assigneeId`）
-- 删除团队任务（删除仍走 Lab3 `ActivityLogService` → `team_activities`）
-- 依赖增删、成员离队导致 unassign
+**final 增量（负责人）**：仅当 `assigneeId` 实际变化时写入 `TASK_ASSIGNEE_CHANGED`；`null` 显示为「未指派」。
 
-边界约定（v1 当前行为）：
+**final 增量（删除）**：Admin/Owner `DELETE` 成功时写入 `TASK_DELETED`；日志在 `team_task_logs` 保留（无任务级联删除）。Lab3 依赖清理摘要仍写入 `team_activities`（仅 `totalRemoved > 0` 时）。
+
+**团队任务写日志 action 一览**（均已实现）：
+
+| `action` | 写入入口 |
+|---|---|
+| `TASK_CREATED` / `TASK_STATUS_CHANGED` / `TASK_UPDATED` / `TASK_ASSIGNEE_CHANGED` / `TASK_DELETED` | `TeamTaskServiceImpl` |
+| `TASK_DEPENDENCY_ADDED` / `TASK_DEPENDENCY_REMOVED` | `TeamTaskDependencyServiceImpl` |
+| `TASK_UNASSIGNED_BY_MEMBER_LEAVE` | `TeamLifecycleServiceImpl`（成员离开 / Owner 移除成员时 unassign） |
+
+边界约定（当前行为）：
 
 - 新旧状态相同：不追加 `TASK_STATUS_CHANGED` 日志；
+- 基本信息字段均未变化：不追加 `TASK_UPDATED` 日志；
+- 负责人未变化：不追加 `TASK_ASSIGNEE_CHANGED` 日志；
+- 仅修改负责人：不写 `TASK_UPDATED`，写入 `TASK_ASSIGNEE_CHANGED`；
+- 同一 PUT 同时改基本信息与状态：分别写入 `TASK_UPDATED` 与 `TASK_STATUS_CHANGED`（两条日志）；
+- 同一 PUT 同时改负责人与基本信息：分别写入 `TASK_ASSIGNEE_CHANGED` 与 `TASK_UPDATED`（两条日志）；
 - 因前置依赖未完成导致 PATCH/PUT 改 DONE 失败：不写状态变更日志；
+- 删除成功后：任务行从 `team_tasks` 移除，但 `team_task_logs` 中历史记录保留；`GET .../logs` 因任务不存在返回 `60402`；
 - 任务已存在但尚无日志记录（历史数据）：查询返回空数组 `[]`，HTTP 200。
 
 #### 受团队任务写日志影响的旧接口（行为增量，路径不变）
 
-| 路径 | Lab4 v1 增量 |
+| 路径 | Lab4 行为增量 |
 |---|---|
 | `POST /api/teams/{teamId}/tasks` | 成功后追加 1 条 `TASK_CREATED` 到 `team_task_logs` |
 | `PATCH /api/teams/{teamId}/tasks/{taskId}/status` | 状态变更时追加 `TASK_STATUS_CHANGED` |
-| `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态变更时追加 `TASK_STATUS_CHANGED`（非状态字段变更不写日志） |
+| `PUT /api/teams/{teamId}/tasks/{taskId}` | 状态变更时追加 `TASK_STATUS_CHANGED`；标题 / 描述 / 优先级 / 截止时间变更时追加 `TASK_UPDATED`；负责人变更时追加 `TASK_ASSIGNEE_CHANGED` |
+| `DELETE /api/teams/{teamId}/tasks/{taskId}` | 删除前追加 1 条 `TASK_DELETED` 到 `team_task_logs`（Lab3 依赖清理活动仍写 `team_activities`） |
+| `POST/DELETE .../tasks/{taskId}/dependencies` | 追加 `TASK_DEPENDENCY_ADDED` / `TASK_DEPENDENCY_REMOVED` |
+| `POST .../leave`、`DELETE .../members/{userId}` | 每个被 unassign 的未完成任务追加 `TASK_UNASSIGNED_BY_MEMBER_LEAVE`；已完成任务保留原负责人并在列表/详情标记 `assigneeLeftTeam=true`；同时给 Owner/Admin 写站内通知 |
+
+### 站内通知 — 成员离队提醒（Lab4-final）
+
+成员主动离开或被 Owner 移出团队时，后端会给该团队 **Owner + Admin**（排除离队者本人）写入 `notifications`，提示重新分配被释放的未完成任务；已完成任务保留历史负责人。
+
+```
+GET  /api/notifications?unreadOnly=false&limit=20  [Current user]
+GET  /api/notifications/unread-count              [Current user]
+POST /api/notifications/{id}/read                  [Recipient only]
+POST /api/notifications/read-all                   [Current user]
+```
+
+返回字段（`NotificationVO`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | number | 通知 ID |
+| recipientUserId | number | 收件人用户 ID |
+| teamId | number \| null | 关联团队 |
+| type | string | 语义 key，当前为 `MEMBER_LEFT_REASSIGN` |
+| message | string | 前端可直接展示的通知文案 |
+| payloadJson | string \| null | 结构化负载，含 `leftUserId`、`removedByOwner`、`unassignedCount`、`retainedDoneCount` |
+| read | boolean | 是否已读 |
+| createdAt | string | `yyyy-MM-dd HH:mm:ss` |
+
+权限与边界：
+
+- 通知收件人以后端登录态为准，不接受前端传入 userId；
+- 单条标记已读时，若通知不属于当前用户，统一按「通知不存在」处理，避免越权探测；
+- `limit` 最小按 1、最大按 100 处理。
