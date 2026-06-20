@@ -67,6 +67,9 @@ class TeamLifecycleServiceImplTest {
     private TaskOperationLogService taskOperationLogService;
 
     @Mock
+    private NotificationService notificationService;
+
+    @Mock
     private CurrentUserIdProvider currentUserIdProvider;
 
     @Mock
@@ -100,6 +103,8 @@ class TeamLifecycleServiceImplTest {
         assertThat(task.getAssigneeId()).isNull();
         // 成员被删除
         verify(teamMemberRepository).delete(member);
+        verify(notificationService)
+                .notifyManagersOnMemberLeave(teamId, userId, "member_leave", false, 1, 0);
         verify(taskOperationLogService)
                 .recordTeamTaskAction(
                         eq(teamId),
@@ -161,6 +166,8 @@ class TeamLifecycleServiceImplTest {
         teamLifecycleService.leaveTeam(teamId, userId);
 
         verify(teamMemberRepository).delete(member);
+        verify(notificationService)
+                .notifyManagersOnMemberLeave(teamId, userId, "Unknown", false, 0, 0);
         verify(taskOperationLogService, never())
                 .recordTeamTaskAction(
                         anyLong(),
@@ -195,6 +202,8 @@ class TeamLifecycleServiceImplTest {
         teamLifecycleService.removeMember(teamId, ownerId, targetUserId);
 
         verify(teamMemberRepository).delete(target);
+        verify(notificationService)
+                .notifyManagersOnMemberLeave(teamId, targetUserId, "Unknown", true, 0, 0);
         verify(taskOperationLogService, never())
                 .recordTeamTaskAction(
                         anyLong(),
@@ -271,6 +280,8 @@ class TeamLifecycleServiceImplTest {
 
         assertThat(task.getAssigneeId()).isNull();
         verify(teamMemberRepository).delete(target);
+        verify(notificationService)
+                .notifyManagersOnMemberLeave(teamId, targetUserId, "removed_member", true, 1, 0);
         verify(taskOperationLogService)
                 .recordTeamTaskAction(
                         eq(teamId),
@@ -283,6 +294,43 @@ class TeamLifecycleServiceImplTest {
                         contains("\"trigger\":\"MEMBER_REMOVED\""));
         verify(activityLogService).record(eq(teamId), eq(ownerId), eq("MEMBER_REMOVED"),
                 eq("MEMBER"), eq(targetUserId), isNull());
+    }
+
+    @Test
+    void leaveTeam_DoneAssignedTasks_ShouldKeepAssigneeAndNotifyRetainedCount() {
+        long teamId = 10L;
+        long userId = 2L;
+
+        TeamMember member = member(teamId, userId, TeamRole.MEMBER);
+        when(teamPermissionService.requireMembership(teamId, userId)).thenReturn(member);
+
+        TeamTask doneTask = new TeamTask();
+        doneTask.setId(301L);
+        doneTask.setTeamId(teamId);
+        doneTask.setTitle("已完成任务");
+        doneTask.setAssigneeId(userId);
+        doneTask.setStatus(TeamTask.Status.DONE);
+        when(teamTaskRepository.findByTeamId(teamId)).thenReturn(List.of(doneTask));
+        when(currentUserIdProvider.currentUserId()).thenReturn(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user("member_leave", userId)));
+
+        teamLifecycleService.leaveTeam(teamId, userId);
+
+        assertThat(doneTask.getAssigneeId()).isEqualTo(userId);
+        verify(teamTaskRepository, never()).save(doneTask);
+        verify(taskOperationLogService, never())
+                .recordTeamTaskAction(
+                        anyLong(),
+                        anyLong(),
+                        anyLong(),
+                        eq(TaskLogAction.TASK_UNASSIGNED_BY_MEMBER_LEAVE),
+                        any(),
+                        any(),
+                        any(),
+                        any());
+        verify(notificationService)
+                .notifyManagersOnMemberLeave(teamId, userId, "member_leave", false, 0, 1);
+        verify(teamMemberRepository).delete(member);
     }
 
     @Test
