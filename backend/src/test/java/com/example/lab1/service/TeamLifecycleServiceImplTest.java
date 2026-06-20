@@ -334,6 +334,48 @@ class TeamLifecycleServiceImplTest {
     }
 
     @Test
+    void removeMember_DoneAssignedTasks_ShouldKeepAssigneeAndNotifyRetainedCount() {
+        long teamId = 10L;
+        long ownerId = 1L;
+        long targetUserId = 2L;
+
+        TeamMember owner = member(teamId, ownerId, TeamRole.OWNER);
+        when(teamPermissionService.requireOwner(teamId, ownerId)).thenReturn(owner);
+
+        TeamMember target = member(teamId, targetUserId, TeamRole.MEMBER);
+        when(teamPermissionService.requireMembership(teamId, targetUserId)).thenReturn(target);
+
+        TeamTask doneTask = new TeamTask();
+        doneTask.setId(302L);
+        doneTask.setTeamId(teamId);
+        doneTask.setTitle("被移除成员已完成任务");
+        doneTask.setAssigneeId(targetUserId);
+        doneTask.setStatus(TeamTask.Status.DONE);
+        when(teamTaskRepository.findByTeamId(teamId)).thenReturn(List.of(doneTask));
+        when(currentUserIdProvider.currentUserId()).thenReturn(ownerId);
+        when(userRepository.findById(targetUserId))
+                .thenReturn(Optional.of(user("removed_member", targetUserId)));
+
+        teamLifecycleService.removeMember(teamId, ownerId, targetUserId);
+
+        assertThat(doneTask.getAssigneeId()).isEqualTo(targetUserId);
+        verify(teamTaskRepository, never()).save(doneTask);
+        verify(taskOperationLogService, never())
+                .recordTeamTaskAction(
+                        anyLong(),
+                        anyLong(),
+                        anyLong(),
+                        eq(TaskLogAction.TASK_UNASSIGNED_BY_MEMBER_LEAVE),
+                        any(),
+                        any(),
+                        any(),
+                        any());
+        verify(notificationService)
+                .notifyManagersOnMemberLeave(teamId, targetUserId, "removed_member", true, 0, 1);
+        verify(teamMemberRepository).delete(target);
+    }
+
+    @Test
     void removeMember_ByNonOwner_ShouldThrowRequireOwner() {
         long teamId = 10L;
         long notOwnerId = 2L;

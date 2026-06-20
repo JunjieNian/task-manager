@@ -572,6 +572,8 @@ const confirmRemoveMember = async (member) => {
     await teamApi.removeMember(teamId.value, member.userId)
     ElMessage.success('成员已移除')
     await fetchMembers()
+    await fetchTasks()
+    await refreshSelectedTaskLog(selectedTask.value?.id)
   } catch (error) {
     if (error !== 'cancel') {
       ElMessage.error('移除失败')
